@@ -23,4 +23,4 @@ jobs:
       - run: python -B -m unittest discover
       - run: python -B -m unittest discover -s rdf
       - name: Check the shapes and the toy material fixture
-        run: pyshacl -m -s schema/shapes-v2.ttl fixtures/toy-v2.ttl
+        run: pyshacl -m -s schema/shapes-v3.ttl fixtures/toy-v3.ttl

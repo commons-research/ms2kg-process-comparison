@@ -8,7 +8,7 @@ from pyshacl import validate
 from rdflib import Graph
 
 
-SCHEMA = Path(__file__).resolve().with_name('shapes-v2.ttl')
+SCHEMA = Path(__file__).resolve().with_name('shapes-v3.ttl')
 
 
 def validate_graph(data: Graph, shapes: Graph) -> None:

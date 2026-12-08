@@ -4,10 +4,10 @@ import unittest
 from pathlib import Path
 
 from rdflib import Literal, Namespace, RDF, URIRef
-from rdflib.namespace import DCTERMS, OWL, PROV, RDFS, SOSA, XSD
+from rdflib.namespace import DCTERMS, OWL, RDFS, SOSA, XSD
 
 from chemical_schema import export_chemicals, inventory
-from test_chemical_schema import HAS_ATTRIBUTE, SCHEMA, assert_external_vocabulary, property_values
+from test_chemical_schema import HAS_ATTRIBUTE, SCHEMA, annotations, assert_external_vocabulary, property_values, rank
 
 
 HOCOFAISAN = URIRef('https://github.com/oolonek/hocofaisan')
@@ -64,13 +64,14 @@ class FlockChemicalExportTest(unittest.TestCase):
             flock_fixture(trial)
             graph = export_chemicals('flock', trial)
         assert_external_vocabulary(self, graph)
-        observations = set(graph.subjects(RDF.type, SOSA.Observation))
+        observations = annotations(graph)
         self.assertEqual(len(observations), 3)
         results = {graph.value(observation, SOSA.hasResult, any=False) for observation in observations}
         self.assertEqual(len(results), 3)
 
         matched, = results.intersection(graph.subjects(DIRECT.P235, Literal('MTCFGRXMJLQNBG-UHFFFAOYSA-N')))
-        self.assertEqual(set(graph.objects(matched, PROV.wasDerivedFrom / RDFS.seeAlso)), {WIKIDATA.Q101, WIKIDATA.Q102, WIKIDATA.Q103})
+        self.assertEqual(set(graph.objects(matched, RDFS.seeAlso)), {WIKIDATA.Q101, WIKIDATA.Q102, WIKIDATA.Q103})
+        self.assertEqual(set(graph.objects(matched, DCTERMS.source)), {Literal('Wikidata index'), Literal('LOTUS')})
         self.assertEqual(inventory(graph), (3, 2, {
             'full InChIKeys': {'MTCFGRXMJLQNBG-UHFFFAOYSA-N', 'MTCFGRXMJLQNBG-UWTATZPHSA-N'},
             'connectivity blocks': {'MTCFGRXMJLQNBG', 'QNAYBMKLOCPYGJ'},
@@ -82,39 +83,36 @@ class FlockChemicalExportTest(unittest.TestCase):
         self.assertIn((matched, DIRECT.P274, Literal('C3H7NO3')), graph)
         self.assertFalse(list(graph.objects(matched, DIRECT.P233)))
         self.assertFalse(list(graph.objects(matched, DIRECT.P2017)))
-        records = set(graph.objects(matched, PROV.wasDerivedFrom))
-        indexed, = records.intersection(graph.subjects(RDFS.seeAlso, WIKIDATA.Q101))
-        self.assertEqual({str(value) for value in graph.objects(indexed, DIRECT.P662)}, {'20001', '20002'})
-        self.assertIn((indexed, RDFS.label, Literal('Index label one')), graph)
-        other, = records.intersection(graph.subjects(RDFS.seeAlso, WIKIDATA.Q102))
-        self.assertFalse(list(graph.objects(other, DIRECT.P662)))
-        lotus, = records.intersection(graph.subjects(RDFS.seeAlso, WIKIDATA.Q103))
-        self.assertIn((lotus, DIRECT.P235, Literal('MTCFGRXMJLQNBG-REOHCLBHSA-N')), graph)
+        self.assertEqual({str(value) for value in graph.objects(WIKIDATA.Q101, DIRECT.P662)}, {'20001', '20002'})
+        self.assertIn((WIKIDATA.Q101, RDFS.label, Literal('Index label one')), graph)
+        self.assertFalse(list(graph.objects(WIKIDATA.Q102, DIRECT.P662)))
+        self.assertEqual(set(graph.objects(WIKIDATA.Q102, DIRECT.P235)), {Literal('MTCFGRXMJLQNBG-UHFFFAOYSA-N')})
+        self.assertEqual(set(graph.objects(WIKIDATA.Q103, DIRECT.P235)), {Literal('MTCFGRXMJLQNBG-REOHCLBHSA-N')})
 
         unresolved, = results.intersection(graph.subjects(DIRECT.P235, Literal('MTCFGRXMJLQNBG-UWTATZPHSA-N')))
-        self.assertFalse(list(graph.objects(unresolved, PROV.wasDerivedFrom)))
+        self.assertFalse(list(graph.objects(unresolved, RDFS.seeAlso)))
 
         partial, = (result for result in results if property_values(graph, result, SCHEMA.identifier, 'InChIKey connectivity block') == [Literal('QNAYBMKLOCPYGJ')])
         self.assertFalse(list(graph.objects(partial, DIRECT.P235)))
-        self.assertEqual(set(graph.objects(partial, PROV.wasDerivedFrom / RDFS.seeAlso)), {WIKIDATA.Q104})
+        self.assertEqual(set(graph.objects(partial, RDFS.seeAlso)), {WIKIDATA.Q104})
         self.assertFalse(list(graph.triples((None, OWL.sameAs, None))))
 
         observation, = graph.subjects(SOSA.hasResult, matched)
         self.assertIn((observation, DCTERMS.source, Literal('spectrum-77')), graph)
         self.assertEqual(graph.value(observation, SOSA.usedProcedure, any=False), ANNOTATION)
-        self.assertEqual(graph.value(observation, PROV.used, any=False), HOCOFAISAN)
+        self.assertEqual(graph.value(observation, SOSA.madeBySensor, any=False), HOCOFAISAN)
         self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'combined_score'), [Literal('1.31', datatype=XSD.decimal)])
-        self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'rank'), [Literal('1.0', datatype=XSD.decimal)])
+        self.assertEqual(rank(graph, observation), Literal('1.0', datatype=XSD.decimal))
         self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'ADDUCT'), [Literal('[M+H]+')])
         feature, = graph.objects(observation, SOSA.hasFeatureOfInterest)
         self.assertIn((feature, DCTERMS.identifier, Literal('1')), graph)
-        self.assertIn((feature, PROV.wasDerivedFrom, FILES['VGF151_E05_pos.mzXML']), graph)
+        self.assertIn((feature, DIRECT.P144, FILES['VGF151_E05_pos.mzXML']), graph)
         unresolved_observation, = graph.subjects(SOSA.hasResult, unresolved)
         self.assertIn((unresolved_observation, SOSA.hasFeatureOfInterest, feature), graph)
         partial_observation, = graph.subjects(SOSA.hasResult, partial)
         partial_feature, = graph.objects(partial_observation, SOSA.hasFeatureOfInterest)
         self.assertNotEqual(feature, partial_feature)
-        self.assertIn((partial_feature, PROV.wasDerivedFrom, FILES['VGF138_A01_pos.mzXML']), graph)
+        self.assertIn((partial_feature, DIRECT.P144, FILES['VGF138_A01_pos.mzXML']), graph)
 
     def test_missing_reported_hit_fails_instead_of_exporting_partial_inventory(self):
         with tempfile.TemporaryDirectory() as scratch:

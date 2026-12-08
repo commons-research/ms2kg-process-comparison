@@ -1,0 +1,121 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix dwc: <http://rs.tdwg.org/dwc/terms/> .
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix shape: <https://github.com/commons-research/ms2kg-process-comparison#shapes/v3/> .
+@prefix sio: <http://semanticscience.org/resource/> .
+@prefix sosa: <http://www.w3.org/ns/sosa/> .
+@prefix wd: <http://www.wikidata.org/entity/> .
+@prefix wdt: <http://www.wikidata.org/prop/direct/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Observations of a mass spectrum (wd:Q2360668) are acquisitions.
+# A complete trial contains at least one, even if there are no chemical hits.
+shape:AcquisitionsShape a sh:NodeShape ;
+    sh:targetNode wd:Q2360668 ;
+    sh:property [ sh:path [ sh:inversePath sosa:observedProperty ] ; sh:minCount 1 ;
+        sh:message "The trial must contain at least one mass spectrometry acquisition." ] ;
+    sh:property [ sh:path [ sh:inversePath sosa:observedProperty ] ; sh:node shape:AcquisitionShape ] .
+
+# Observations of a chemical structure (wd:Q500256) are annotations.
+shape:AnnotationsShape a sh:NodeShape ;
+    sh:targetNode wd:Q500256 ;
+    sh:property [ sh:path [ sh:inversePath sosa:observedProperty ] ; sh:node shape:AnnotationShape ] .
+
+shape:ObservationShape a sh:NodeShape ;
+    sh:targetClass sosa:Observation ;
+    sh:targetSubjectsOf sosa:observedProperty, sosa:hasFeatureOfInterest, sosa:usedProcedure, sosa:madeBySensor, sosa:hasResult ;
+    sh:class sosa:Observation ;
+    sh:property [ sh:path sosa:observedProperty ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( wd:Q2360668 wd:Q500256 ) ] .
+
+shape:MaterialShape a sh:NodeShape ;
+    sh:targetClass sosa:Sample ;
+    sh:targetSubjectsOf wdt:P217, sosa:isSampleOf, dwc:verbatimIdentification ;
+    sh:nodeKind sh:IRI ;
+    sh:property [ sh:path wdt:P31 ; sh:hasValue wd:Q485146 ] ;
+    sh:property [ sh:path wdt:P217 ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+    sh:property [ sh:path dcterms:type ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "sample" "qc" "blank" ) ] ;
+    sh:property [ sh:path dwc:verbatimIdentification ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+    sh:property [ sh:path sosa:isSampleOf ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:pattern "^http://www\\.wikidata\\.org/entity/Q[1-9][0-9]*$" ] ;
+    sh:property [ sh:path [ sh:inversePath sosa:hasFeatureOfInterest ] ; sh:qualifiedMinCount 1 ;
+        sh:qualifiedValueShape [ sh:property [ sh:path sosa:observedProperty ; sh:hasValue wd:Q2360668 ] ] ] ;
+    sh:or (
+        [ sh:class sosa:Sample ;
+          sh:property [ sh:path dcterms:type ; sh:hasValue "sample" ] ;
+          sh:or ( [ sh:property [ sh:path sosa:isSampleOf ; sh:maxCount 0 ] ]
+                  [ sh:property [ sh:path dwc:verbatimIdentification ; sh:minCount 1 ] ] ) ]
+        [ sh:not [ sh:class sosa:Sample ] ;
+          sh:property [ sh:path dcterms:type ; sh:in ( "qc" "blank" ) ] ;
+          sh:property [ sh:path sosa:isSampleOf ; sh:maxCount 0 ] ;
+          sh:property [ sh:path dwc:verbatimIdentification ; sh:maxCount 0 ] ]
+    ) .
+
+shape:AcquisitionShape a sh:NodeShape ;
+    sh:nodeKind sh:IRI ;
+    sh:property [ sh:path sosa:hasFeatureOfInterest ; sh:minCount 1 ; sh:maxCount 1 ; sh:node shape:MaterialShape ] ;
+    sh:property [ sh:path sosa:usedProcedure ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path wdt:P1552 ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( obo:MS_1000130 obo:MS_1000129 ) ] ;
+    sh:property [ sh:path sosa:hasResult ; sh:minCount 1 ; sh:maxCount 1 ; sh:node shape:RawFileShape ] .
+
+shape:RawFileShape a sh:NodeShape ;
+    sh:targetSubjectsOf wdt:P4092 ;
+    sh:nodeKind sh:IRI ;
+    sh:property [ sh:path wdt:P31 ; sh:hasValue wd:Q2110223 ] ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+    sh:property [ sh:path wdt:P4092 ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-fA-F]{64}$" ] ;
+    sh:property [ sh:path [ sh:inversePath sosa:hasResult ] ; sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1 ;
+        sh:qualifiedValueShape [ sh:property [ sh:path sosa:observedProperty ; sh:hasValue wd:Q2360668 ] ] ] .
+
+shape:FeatureShape a sh:NodeShape ;
+    sh:targetSubjectsOf wdt:P144 ;
+    sh:nodeKind sh:BlankNodeOrIRI ;
+    sh:property [ sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:Literal ; sh:minLength 1 ] ;
+    sh:property [ sh:path wdt:P144 ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:node shape:RawFileShape ] .
+
+shape:AnnotationShape a sh:NodeShape ;
+    sh:property [ sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ],
+        [ sh:path dcterms:source ; sh:maxCount 1 ; sh:nodeKind sh:Literal ],
+        [ sh:path sosa:hasFeatureOfInterest ; sh:minCount 1 ; sh:maxCount 1 ; sh:node shape:FeatureShape ],
+        [ sh:path sosa:usedProcedure ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:disjoint sosa:madeBySensor ],
+        [ sh:path sosa:madeBySensor ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ],
+        [ sh:path wdt:P1352 ; sh:maxCount 1 ; sh:datatype xsd:decimal ],
+        [ sh:path sio:SIO_000008 ; sh:class schema:PropertyValue ],
+        [ sh:path sosa:hasResult ; sh:minCount 1 ; sh:maxCount 1 ; sh:node shape:CandidateShape ] .
+
+shape:CandidateShape a sh:NodeShape ;
+    sh:property [ sh:path wdt:P233 ; sh:datatype xsd:string ; sh:maxCount 1 ],
+        [ sh:path schema:smiles ; sh:datatype xsd:string ; sh:maxCount 1 ],
+        [ sh:path wdt:P234 ; sh:datatype xsd:string ; sh:maxCount 1 ],
+        [ sh:path wdt:P274 ; sh:datatype xsd:string ; sh:maxCount 1 ],
+        [ sh:path wdt:P235 ; sh:maxCount 1 ],
+        [ sh:path rdfs:label ; sh:datatype xsd:string ; sh:maxCount 1 ],
+        [ sh:path schema:identifier ; sh:node shape:ConnectivityKey ],
+        [ sh:path dcterms:source ; sh:datatype xsd:string ; sh:minLength 1 ],
+        [ sh:path rdfs:seeAlso ; sh:nodeKind sh:IRI ; sh:pattern "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$" ; sh:node shape:ChemicalItemShape ] .
+
+# Keys, isomeric SMILES and PubChem identifiers of a Wikidata chemical are stated on the item itself.
+shape:ChemicalItemShape a sh:NodeShape ;
+    sh:property [ sh:path schema:identifier ; sh:node shape:ConnectivityKey ],
+        [ sh:path wdt:P2017 ; sh:datatype xsd:string ] .
+
+shape:PubChemIdentifier a sh:PropertyShape ;
+    sh:targetSubjectsOf wdt:P662 ; sh:path wdt:P662 ;
+    sh:nodeKind sh:Literal ; sh:pattern "^[1-9][0-9]*$" .
+
+shape:FullInChIKey a sh:PropertyShape ;
+    sh:targetSubjectsOf wdt:P235 ; sh:path wdt:P235 ;
+    sh:datatype xsd:string ; sh:maxLength 27 ; sh:pattern "^[A-Z]{14}-[A-Z]{10}-[A-Z]$" .
+
+shape:ConnectivityKey a sh:NodeShape ;
+    sh:class schema:PropertyValue ;
+    sh:property [ sh:path schema:propertyID ; sh:hasValue "InChIKey connectivity block" ],
+        [ sh:path schema:value ; sh:datatype xsd:string ; sh:maxLength 14 ; sh:pattern "^[A-Z]{14}$" ] .
+
+# Native annotation scores, adducts and connectivity keys use schema:PropertyValue.
+shape:NamedPropertyValue a sh:NodeShape ;
+    sh:targetClass schema:PropertyValue ;
+    sh:property [ sh:path schema:propertyID ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ],
+        [ sh:path schema:value ; sh:minCount 1 ; sh:maxCount 1 ; sh:or ( [ sh:datatype xsd:decimal ] [ sh:datatype xsd:string ] ) ] .

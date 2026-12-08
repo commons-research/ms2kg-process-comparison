@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from rdflib import Graph, RDF
+from rdflib import Graph, RDF, URIRef
 from rdflib.namespace import SOSA
 
 import benchmark_input
@@ -76,7 +76,7 @@ class SingleRunTest(unittest.TestCase):
                 self.assertEqual([path.name for path in trial.glob('*.ttl')], ['reconciled.ttl'])
                 graph = Graph().parse(trial / 'reconciled.ttl')
                 self.assertEqual(int(row['reconciled_distinct_triples']), len(graph))
-                self.assertEqual(len(set(graph.subjects(RDF.type, SOSA.Observation))), observations)
+                self.assertEqual(len(set(graph.subjects(SOSA.observedProperty, URIRef('http://www.wikidata.org/entity/Q500256')))), observations)
                 self.assertTrue(any(graph.subjects(RDF.type, SOSA.Sample)))
                 for prefix in ('', 'reconciliation_'):
                     self.assertGreaterEqual(float(row[prefix + 'wall_seconds']), 0)

@@ -1,48 +1,78 @@
-# Shared RDF application profile, version 2
+# Shared RDF application profile, version 3
 
-The tracked [`shapes-v2.ttl`](shapes-v2.ttl) is the authoritative common contract for both workflows. Its [W3C SHACL](https://www.w3.org/TR/shacl/) constraints describe the materials, LC–MS acquisitions, raw files, features, annotation procedures, candidates and references in each `reconciled.ttl`. The shapes have local names. Trial data use existing ontology terms.
+The tracked [`shapes-v3.ttl`](shapes-v3.ttl) is the common contract for both workflows. Its [W3C SHACL](https://www.w3.org/TR/shacl/) constraints describe what every `reconciled.ttl` must express. The shapes have local names. Trial data use existing terms only.
+
+## Design rule
+
+Wikidata supplies the things and their identifiers. [SOSA](https://www.w3.org/TR/2017/REC-vocab-ssn-20171019/) supplies the links between a sample, an observation and its result. Another vocabulary is used only where neither has a term.
+
+```mermaid
+flowchart LR
+  S[Sample] -- "sosa:isSampleOf" --> T[Wikidata taxon]
+  Q[Acquisition] -- "sosa:hasFeatureOfInterest" --> S
+  Q -- "sosa:hasResult" --> F[Raw data file]
+  X[Feature] -- "wdt:P144" --> F
+  A[Annotation] -- "sosa:hasFeatureOfInterest" --> X
+  A -- "sosa:hasResult" --> C[Candidate structure]
+  C -- "rdfs:seeAlso" --> W[Wikidata chemical]
+```
+
+Acquisitions and annotations are both `sosa:Observation`. Their `sosa:observedProperty` tells them apart. An acquisition observes a [mass spectrum](https://www.wikidata.org/wiki/Q2360668) of a sample. An annotation observes the [chemical structure](https://www.wikidata.org/wiki/Q500256) behind a feature.
+
+## Terms
+
+| Fact | Term | Source |
+|---|---|---|
+| A material is a sample | `wdt:P31` [`wd:Q485146`](https://www.wikidata.org/wiki/Q485146) | Wikidata |
+| Sample identifier | [`wdt:P217`](https://www.wikidata.org/wiki/Property:P217) inventory number | Wikidata |
+| Role `sample`, `qc` or `blank` | `dcterms:type` | Dublin Core. Wikidata has no item for a blank or a QC sample. |
+| Biological sample represents a taxon | `a sosa:Sample`, [`sosa:isSampleOf`](https://www.w3.org/TR/2017/REC-vocab-ssn-20171019/#SOSAisSampleOf) a Wikidata taxon | SOSA |
+| Taxon name as reported | `dwc:verbatimIdentification` | Darwin Core. Kept when resolution to Wikidata fails. |
+| Acquisition of a sample | `a sosa:Observation`, `sosa:hasFeatureOfInterest`, `sosa:observedProperty wd:Q2360668` | SOSA |
+| Technique | `sosa:usedProcedure` [`wd:Q873864`](https://www.wikidata.org/wiki/Q873864) (LC-MS) | SOSA, Wikidata |
+| Polarity | [`wdt:P1552`](https://www.wikidata.org/wiki/Property:P1552) with PSI-MS [positive](http://purl.obolibrary.org/obo/MS_1000130) or [negative](http://purl.obolibrary.org/obo/MS_1000129) scan | Wikidata property, PSI-MS value. Wikidata has no polarity item. |
+| Raw data file | `sosa:hasResult`, `wdt:P31` [`wd:Q2110223`](https://www.wikidata.org/wiki/Q2110223), `rdfs:label` file name | SOSA, Wikidata |
+| File checksum | [`wdt:P4092`](https://www.wikidata.org/wiki/Property:P4092), a SHA-256 digest in 64 hexadecimal characters | Wikidata |
+| Feature comes from a raw file | [`wdt:P144`](https://www.wikidata.org/wiki/Property:P144) based on, with the producer's feature number in `dcterms:identifier` | Wikidata |
+| Annotation of a feature | `a sosa:Observation`, `sosa:hasFeatureOfInterest`, `sosa:observedProperty wd:Q500256` | SOSA |
+| Annotation software | [`sosa:madeBySensor`](https://www.w3.org/TR/2017/REC-vocab-ssn-20171019/#SOSAmadeBySensor), for example [SIRIUS](https://www.wikidata.org/wiki/Q124358188) | SOSA, which counts software as a sensor |
+| Annotation method | `sosa:usedProcedure`, the IRI of the method's documentation | SOSA |
+| Rank of the candidate | [`wdt:P1352`](https://www.wikidata.org/wiki/Property:P1352) ranking | Wikidata |
+| Score and adduct as reported | `sio:SIO_000008` to a `schema:PropertyValue` holding the native field name and value | SIO, schema.org. Wikidata has no property for either. |
+| Candidate structure | `sosa:hasResult` | SOSA |
+| InChI, full InChIKey, formula, PubChem CID | `wdt:P234`, `wdt:P235`, `wdt:P274`, `wdt:P662` | Wikidata |
+| SMILES documented as two-dimensional | [`wdt:P233`](https://www.wikidata.org/wiki/Property:P233), the string as reported | Wikidata. Today only the ISDB column `structure_smiles_2D`. |
+| SMILES of undocumented flavour | `schema:smiles` | schema.org |
+| 14-letter InChIKey connectivity block | `schema:identifier` to a `schema:PropertyValue` named `InChIKey connectivity block` | schema.org. A short block cannot satisfy `wdt:P235`. |
+| Wikidata chemical matched to a candidate | `rdfs:seeAlso` the Wikidata item, with the match origin in `dcterms:source` | RDFS |
+| Key, isomeric SMILES, CID and label of that chemical | `wdt:P235`, `wdt:P2017`, `wdt:P662`, `rdfs:label` on the Wikidata item itself | Wikidata |
+
+No graph states that a chemical is found in a taxon. A candidate annotation does not establish that. The comparison derives candidate pairs by following the links above.
+
+Agreement between a candidate and a matched item is computed from their keys. Identical complete InChIKeys give `full-key`. A shared first block alone gives `connectivity-only`. Anything else stays `unverified`. An item may carry several keys when sources disagree, and the strongest agreement counts. No `owl:sameAs` is asserted.
 
 ## Maintain the contract
 
-Edit [`shapes-v2.ttl`](shapes-v2.ttl) when intentionally changing what a conforming graph may or must express. Exercise the intended constraint on a conforming example and a violating example in [`test_shacl.py`](../test_shacl.py). Apply the same contract to both workflows.
+Edit [`shapes-v3.ttl`](shapes-v3.ttl) when intentionally changing what a conforming graph may or must express. Exercise the constraint on a conforming and a violating example in [`test_shacl.py`](../test_shacl.py). Apply the same contract to both workflows.
 
-The tracked [`fixtures/toy-v2.ttl`](../fixtures/toy-v2.ttl) records the expected material and acquisition facts for the toy dataset. Edit it when those expected facts change and check both adapters against it. Chemical candidates can differ between workflows and do not belong in that fixture.
+The tracked [`fixtures/toy-v3.ttl`](../fixtures/toy-v3.ttl) records the expected sample and acquisition facts for the toy dataset. Edit it when those facts change and check both adapters against it. Chemical candidates differ between workflows and do not belong in that fixture.
+
+The [ENPKG adapter](../legacy_enpkg/chemicals.py) reads final SIRIUS and reweighted ISDB reports and the native structure database. The [Flock adapter](../flock/chemicals.py) reads saved annotation hits, chemical-index entries and associated LOTUS structures. Both keep tied and unresolved candidates. A score belongs to its method and is not comparable across methods. The same feature number can denote different signals in different acquisitions or workflows.
 
 ## Validate a graph offline
 
-Install the [Python dependencies](../requirements.txt) and run the validator from the repository root. Pass each complete reconciled graph as a separate file. Plain and gzip-compressed Turtle are supported.
+Install the [Python dependencies](../requirements.txt) and run the validator from the repository root. Plain and gzip-compressed Turtle are supported.
 
 ```sh
 workspace=/path/to/completed/workspace
 python schema/validate.py "$workspace/enpkg/reconciled.ttl" "$workspace/flock/reconciled.ttl"
 ```
 
-The validator reads local files without credentials or online lookups. A constraint violation produces a SHACL report naming the offending node and a nonzero exit status. A conforming trial may have no chemical hits or no resolved Wikidata taxon, so it can yield zero [taxon–chemical pairs](../rdf/README.md).
-
-## Sample and acquisition facts
-
-Each material has a release-scoped IRI, a [`dcterms:identifier`](https://www.dublincore.org/specifications/dublin-core/dcmi-terms/terms/identifier/) and the verbatim role (`sample`, `qc` or `blank`) as `dcterms:type`. Only the biological extract is typed [`sosa:Sample`](https://www.w3.org/TR/2017/REC-vocab-ssn-20171019/#SOSASample). The extract `prov:wasDerivedFrom` a source material. A [Darwin Core identification](https://dwc.tdwg.org/rdf/#274-description-of-a-taxonomic-entity-normative) about that source retains `dwc:verbatimIdentification` even when resolution fails. Only a resolved taxon has `dwciri:toTaxon` pointing to its Wikidata item. No taxon or biological parent is supplied for the blank or QC.
-
-An [LC-MS assay](http://purl.obolibrary.org/obo/OBI_0003097) is a `prov:Activity` that `prov:used` the material. `dcterms:relation` links it to the raw `schema:MediaObject`, with its filename in `schema:name` and its verified digest in [`schema:sha256`](https://schema.org/sha256). This association leaves open which conversion software produced the actual bytes. The more general Wikidata [checksum property](https://www.wikidata.org/wiki/Property:P4092) needs an additional qualifier to convey the algorithm. `sio:SIO_000008` associates the assay with a scan-polarity attribute typed with the PSI-MS [positive](http://purl.obolibrary.org/obo/MS_1000130) or [negative](http://purl.obolibrary.org/obo/MS_1000129) term. This profile describes the toy release's single-polarity files.
-
-## Chemical observations
-
-A computational [`sosa:Observation`](https://www.w3.org/TR/2017/REC-vocab-ssn-20171019/#SOSAObservation) studies the [chemical structure](https://www.wikidata.org/wiki/Q500256) associated with a producer-local feature. Its `sosa:hasResult` is a candidate description. Its `sosa:usedProcedure` distinguishes database search, de novo prediction, spectral matching, analogue search and the other native annotation methods. `prov:used` identifies the actual software, including [SIRIUS](https://www.wikidata.org/wiki/Q124358188). SIRIUS [documents its distinct workflows](https://v6.docs.sirius-ms.io/methods-background/). An analogue result describes the reference analogue. No result asserts the presence of a confirmed compound in a sample.
-
-| Evidence | Representation |
-|---|---|
-| Source SMILES with unspecified flavor | [`schema:smiles`](https://schema.org/smiles), preserving the input string. Do not claim [canonical SMILES](https://www.wikidata.org/wiki/Property:P233) without a source establishing canonicalization. |
-| Sourced isomeric SMILES on a reference record | [`wdt:P2017`](https://www.wikidata.org/wiki/Property:P2017). A generic fallback for a missing isomeric value does not qualify. |
-| InChI, full InChIKey, neutral formula, PubChem CID | Wikidata direct properties [`P234`](https://www.wikidata.org/wiki/Property:P234), [`P235`](https://www.wikidata.org/wiki/Property:P235), [`P274`](https://www.wikidata.org/wiki/Property:P274) and [`P662`](https://www.wikidata.org/wiki/Property:P662) on the description that supplied the value. |
-| 14-character InChIKey connectivity block | `schema:identifier` points to a [`schema:PropertyValue`](https://schema.org/PropertyValue) with `schema:propertyID "InChIKey connectivity block"` and the original `schema:value`. A short block cannot satisfy `wdt:P235`. |
-| Native rank, score and adduct | A [`sio:SIO_000008`](http://semanticscience.org/resource/SIO_000008) attribute on the observation carries a `schema:PropertyValue` with the native field name in `schema:propertyID` and its value in `schema:value`. For example, `CSI:FingerIDScore`, `final_score` and `combined_score` identify three different measures. |
-| Wikidata association | Follow `prov:wasDerivedFrom` from the candidate to its reference record, then `rdfs:seeAlso` to the item. Keep the reference key and source separate from the candidate's own descriptors. Compute full-key agreement by comparing complete keys. First-block agreement alone supports a connectivity-level comparison. A reference lacking comparable keys still documents a native association. No `owl:sameAs` assertion is warranted. |
-
-The [ENPKG adapter](../legacy_enpkg/chemicals.py) reads final SIRIUS and reweighted ISDB reports and uses the native structure database where available. The [Flock adapter](../flock/chemicals.py) reads saved annotation hits, chemical-index entries and associated LOTUS structures. Both preserve tied or unresolved candidates. The native score and adduct text belong to their reporting method. No cross-method normalization is implied. The same feature number may refer to different signals across acquisitions or workflows.
+The validator reads local files without credentials or online lookups. A violation produces a SHACL report naming the offending node and a nonzero exit status. A conforming trial may have no chemical hits or no resolved taxon, so it can yield zero [taxon and chemical pairs](../rdf/README.md).
 
 ## Query one export
 
-The [sample-to-candidate query](candidates-by-sample.rq) counts assertions by sample, software and procedure. Run it on either workflow's `reconciled.ttl`. For a distinct pair comparison between workflows, follow the [offline pair query instructions](../rdf/README.md).
+The [sample-to-candidate query](candidates-by-sample.rq) counts annotations by sample, software and method.
 
 ```sh
 python - "$workspace/enpkg/reconciled.ttl" <<'PY'
@@ -57,8 +87,4 @@ for sample, software, procedure, count in graph.query(query):
 PY
 ```
 
-To check the common contract and its adapters against local examples, run the following from the repository root.
-
-```bash
-python -B -m unittest test_shacl test_shared_schema test_chemical_schema test_chemicals_enpkg test_chemicals_flock
-```
+To check the contract and both adapters against local examples, run `make check` from the repository root.

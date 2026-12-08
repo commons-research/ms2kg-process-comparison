@@ -1,6 +1,3 @@
-PREFIX dct: <http://purl.org/dc/terms/>
-PREFIX dwciri: <http://rs.tdwg.org/dwc/iri/>
-PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX schema: <https://schema.org/>
 PREFIX sosa: <http://www.w3.org/ns/sosa/>
@@ -10,39 +7,40 @@ PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 # Run against one pipeline and trial. Each output is a candidate association.
 SELECT DISTINCT ?taxon ?chemical ?software ?procedure ?strength
 WHERE {
-  # Start from the sample, then reach its observation through the acquisition's raw file.
   {
-    ?sample a sosa:Sample ;
-            prov:wasDerivedFrom/^dct:subject/dwciri:toTaxon ?taxon ;
-            ^prov:used/dct:relation/^prov:wasDerivedFrom/^sosa:hasFeatureOfInterest ?observation .
-  }
-  {
-    ?observation sosa:observedProperty wd:Q500256 ;
-                 prov:used ?software ; sosa:usedProcedure ?procedure ; sosa:hasResult ?candidate .
-    ?candidate prov:wasDerivedFrom ?reference .
-    ?reference rdfs:seeAlso ?chemical .
-  }
-  FILTER(isIRI(?taxon) && REGEX(STR(?taxon), "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$"))
-  FILTER(isIRI(?chemical) && REGEX(STR(?chemical), "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$"))
+    SELECT ?taxon ?chemical ?software ?procedure ?candidate (MAX(?level) AS ?best)
+    WHERE {
+      # From the sample's taxon through its acquisition and raw file to an annotated feature.
+      ?sample sosa:isSampleOf ?taxon .
+      ?acquisition sosa:hasFeatureOfInterest ?sample ; sosa:hasResult ?raw .
+      ?feature wdt:P144 ?raw .
+      ?annotation sosa:hasFeatureOfInterest ?feature ; sosa:observedProperty wd:Q500256 ;
+                  sosa:madeBySensor ?software ; sosa:usedProcedure ?procedure ; sosa:hasResult ?candidate .
+      ?candidate rdfs:seeAlso ?chemical .
+      FILTER(isIRI(?taxon) && REGEX(STR(?taxon), "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$"))
+      FILTER(isIRI(?chemical) && REGEX(STR(?chemical), "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$"))
 
-  OPTIONAL { ?candidate wdt:P235 ?candidateFull }
-  OPTIONAL { ?reference wdt:P235 ?referenceFull }
-  OPTIONAL {
-    ?candidate schema:identifier ?candidateIdentifier .
-    ?candidateIdentifier schema:value ?candidateShort .
-    FILTER EXISTS { ?candidateIdentifier schema:propertyID "InChIKey connectivity block" }
+      # A key is a complete InChIKey in P235 or a 14-letter connectivity block in a PropertyValue.
+      OPTIONAL {
+        { ?candidate wdt:P235 ?candidateReported }
+        UNION
+        { ?candidate schema:identifier ?candidateBlock .
+          ?candidateBlock schema:propertyID "InChIKey connectivity block" ; schema:value ?candidateReported }
+      }
+      OPTIONAL {
+        { ?chemical wdt:P235 ?chemicalReported }
+        UNION
+        { ?chemical schema:identifier ?chemicalBlock .
+          ?chemicalBlock schema:propertyID "InChIKey connectivity block" ; schema:value ?chemicalReported }
+      }
+      BIND(COALESCE(STR(?candidateReported), "") AS ?candidateKey)
+      BIND(COALESCE(STR(?chemicalReported), "") AS ?chemicalKey)
+      BIND(IF(STRLEN(?candidateKey) = 27 && ?candidateKey = ?chemicalKey, 2,
+              IF(STRLEN(?candidateKey) >= 14 && SUBSTR(?candidateKey, 1, 14) = SUBSTR(?chemicalKey, 1, 14), 1, 0)) AS ?level)
+    }
+    GROUP BY ?taxon ?chemical ?software ?procedure ?candidate
   }
-  OPTIONAL {
-    ?reference schema:identifier ?referenceIdentifier .
-    ?referenceIdentifier schema:value ?referenceShort .
-    FILTER EXISTS { ?referenceIdentifier schema:propertyID "InChIKey connectivity block" }
-  }
-  # The profile encodes complete InChIKeys in P235 and 14-letter blocks in PropertyValue.
-  BIND(COALESCE(STR(?candidateFull), "") AS ?candidateKey)
-  BIND(COALESCE(STR(?referenceFull), "") AS ?referenceKey)
-  BIND(IF(?candidateKey != "", SUBSTR(?candidateKey, 1, 14), COALESCE(STR(?candidateShort), "")) AS ?candidateBlock)
-  BIND(IF(?referenceKey != "", SUBSTR(?referenceKey, 1, 14), COALESCE(STR(?referenceShort), "")) AS ?referenceBlock)
-  BIND(IF(STRLEN(?candidateKey) = 27 && ?candidateKey = ?referenceKey, "full-key",
-          IF(STRLEN(?candidateBlock) = 14 && ?candidateBlock = ?referenceBlock, "connectivity-only", "unverified")) AS ?strength)
+  # An item may carry several recorded keys. The strongest agreement describes the association.
+  BIND(IF(?best = 2, "full-key", IF(?best = 1, "connectivity-only", "unverified")) AS ?strength)
 }
 ORDER BY ?taxon ?chemical ?software ?procedure ?strength

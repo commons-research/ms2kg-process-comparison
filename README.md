@@ -2,9 +2,9 @@
 
 [![Shared graph comparison](https://github.com/commons-research/ms2kg-process-comparison/actions/workflows/comparison.yml/badge.svg)](https://github.com/commons-research/ms2kg-process-comparison/actions/workflows/comparison.yml)
 
-**[Common schema](schema/shapes-v2.ttl) · [Mapping and validation guide](schema/README.md) · [Taxon–chemical pair query](rdf/taxon-chemical-pairs.rq)**
+**[Common schema](schema/shapes-v3.ttl) · [Terms and validation guide](schema/README.md) · [Taxon–chemical pair query](rdf/taxon-chemical-pairs.rq)**
 
-ENPKG and Isla Gabriola Flock each process the same six raw acquisitions and sample metadata from [ENPKG toy dataset 0.2](https://doi.org/10.5281/zenodo.10018590). Each retains its native RDF. The two adapters map the native evidence into separate Turtle graphs that conform to the same tracked SHACL shapes. The [toy fixture](fixtures/toy-v2.ttl) gives expected sample facts for this dataset only.
+ENPKG and Isla Gabriola Flock each process the same six raw acquisitions and sample metadata from [ENPKG toy dataset 0.2](https://doi.org/10.5281/zenodo.10018590). Each retains its native RDF. The two adapters map the native evidence into separate Turtle graphs that conform to the same tracked SHACL shapes. The shared graph names things with Wikidata items and properties and links them with SOSA. The [toy fixture](fixtures/toy-v3.ttl) gives expected sample facts for this dataset only.
 
 ## Run from scratch
 

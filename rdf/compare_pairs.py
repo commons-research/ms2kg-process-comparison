@@ -7,7 +7,7 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from rdflib import Graph, URIRef
-from rdflib.namespace import PROV, SOSA
+from rdflib.namespace import SOSA
 from rdflib.plugins.sparql import prepareQuery
 
 
@@ -34,7 +34,7 @@ def read_graph(path, query):
     # Include reported methods even when none of their candidates has a linked Wikidata pair.
     methods = {(str(software), str(procedure))
                for observation in graph.subjects(SOSA.observedProperty, STRUCTURE)
-               for software in graph.objects(observation, PROV.used)
+               for software in graph.objects(observation, SOSA.madeBySensor)
                for procedure in graph.objects(observation, SOSA.usedProcedure)}
     return [Association(*map(str, row)) for row in graph.query(query)], methods
 

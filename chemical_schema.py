@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
 from rdflib import BNode, Graph, Literal, Namespace, RDF, RDFS, URIRef
-from rdflib.namespace import DCTERMS, PROV, SDO, SOSA, XSD
+from rdflib.namespace import DCTERMS, SDO, SOSA, XSD
 
 from benchmark_input import INPUT_DIGESTS
 from flock.chemicals import read_candidates as read_flock
@@ -21,17 +21,15 @@ SIRIUS = Namespace('https://v6.docs.sirius-ms.io/methods-background/#')
 SPECTRAL_MODES = Namespace('https://github.com/sirius-ms/sirius/blob/v6.5.4/sirius-sdk/sirius-sdk.openapi/docs/SpectralMatchType.md#')
 ENPKG = URIRef('https://github.com/enpkg/enpkg_full')
 HOCOFAISAN = URIRef('https://github.com/oolonek/hocofaisan')
-STRUCTURE_FIELDS = ('structurePerIdRank', 'CSI:FingerIDScore', 'adduct')
-SPECTRAL_FIELDS = ('spectralMatchRank', 'similarity', 'referenceAdduct')
 METHODS = {
-    'sirius': (SIRIUS.CSIFingerID, WIKIDATA.Q124358188, STRUCTURE_FIELDS),
-    'sirius-denovo': (SIRIUS.MSNovelist, WIKIDATA.Q124358188, STRUCTURE_FIELDS),
-    'sirius-spectral': (SPECTRAL_MODES.L8, WIKIDATA.Q124358188, SPECTRAL_FIELDS),
-    'sirius-analog': (SPECTRAL_MODES.L10, WIKIDATA.Q124358188, SPECTRAL_FIELDS),
+    'sirius': (SIRIUS.CSIFingerID, WIKIDATA.Q124358188, 'CSI:FingerIDScore', 'adduct', SDO.smiles),
+    'sirius-denovo': (SIRIUS.MSNovelist, WIKIDATA.Q124358188, 'CSI:FingerIDScore', 'adduct', SDO.smiles),
+    'sirius-spectral': (SPECTRAL_MODES.L8, WIKIDATA.Q124358188, 'similarity', 'referenceAdduct', SDO.smiles),
+    'sirius-analog': (SPECTRAL_MODES.L10, WIKIDATA.Q124358188, 'similarity', 'referenceAdduct', SDO.smiles),
     'isdb': (URIRef(f'{ENPKG}/blob/53aff82d01be6856cfd12a9910ddb9fff93dc0bd/03_enpkg_mn_isdb_isdb_taxo/README.md'),
-             ENPKG, ('rank_final', 'final_score', 'adduct')),
+             ENPKG, 'final_score', 'adduct', DIRECT.P233),
     'flock': (URIRef(f'{HOCOFAISAN}/blob/1d779f55165b1b227e16ebe126ec2675c47203c8/TECHNICAL.md#reference-preparation-and-annotation'),
-              HOCOFAISAN, ('rank', 'combined_score', 'ADDUCT')),
+              HOCOFAISAN, 'combined_score', 'ADDUCT', SDO.smiles),
 }
 
 
@@ -53,17 +51,15 @@ def add_key(graph, subject, key):
             _add_property_value(graph, subject, SDO.identifier, CONNECTIVITY_SCHEME, Literal(key))
 
 
-def add_number(graph, subject, field, value):
-    if value != '':
-        try:
-            number = Decimal(str(value))
-        except InvalidOperation as error:
-            raise ValueError(f'Invalid {field} value {value!r}') from error
-        if not number.is_finite():
-            raise ValueError(f'Nonfinite {field} value {value!r}')
-        lexical = format(number, 'f')
-        decimal = Literal(lexical if '.' in lexical else lexical + '.0', datatype=XSD.decimal)
-        _add_property_value(graph, subject, SIO.SIO_000008, Literal(field), decimal)
+def _decimal(field, value):
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation as error:
+        raise ValueError(f'Invalid {field} value {value!r}') from error
+    if not number.is_finite():
+        raise ValueError(f'Nonfinite {field} value {value!r}')
+    lexical = format(number, 'f')
+    return Literal(lexical if '.' in lexical else lexical + '.0', datatype=XSD.decimal)
 
 
 def chemical_graph(pipeline, candidates):
@@ -71,7 +67,7 @@ def chemical_graph(pipeline, candidates):
     for prefix, namespace in [('sio', SIO), ('schema', SDO), ('wdt', DIRECT), ('wd', WIKIDATA), ('file', FILES)]:
         graph.bind(prefix, namespace)
     features = {}
-    references = {}
+    described = set()
     identifiers = set()
     for candidate in candidates:
         feature_key = candidate.filename, candidate.feature
@@ -84,26 +80,27 @@ def chemical_graph(pipeline, candidates):
                 raise ValueError(f'{pipeline}: unknown raw file {candidate.filename!r}')
             feature = features[feature_key] = BNode()
             graph.add((feature, DCTERMS.identifier, Literal(candidate.feature)))
-            graph.add((feature, PROV.wasDerivedFrom, FILES[quote(candidate.filename, safe='')]))
+            graph.add((feature, DIRECT.P144, FILES[quote(candidate.filename, safe='')]))
         observation, result = BNode(), BNode()
+        procedure, software, score_field, adduct_field, smiles = METHODS[candidate.method]
         graph.add((observation, RDF.type, SOSA.Observation))
-        graph.add((result, RDF.type, SOSA.Result))
         graph.add((observation, SOSA.hasFeatureOfInterest, features[feature_key]))
         graph.add((observation, SOSA.observedProperty, WIKIDATA.Q500256))
-        procedure, software, (rank_field, score_field, adduct_field) = METHODS[candidate.method]
         graph.add((observation, SOSA.usedProcedure, procedure))
-        graph.add((observation, PROV.used, software))
+        graph.add((observation, SOSA.madeBySensor, software))
         graph.add((observation, SOSA.hasResult, result))
         graph.add((observation, DCTERMS.identifier, Literal(candidate.identifier)))
-        add_number(graph, observation, rank_field, candidate.rank)
-        add_number(graph, observation, score_field, candidate.score)
+        if candidate.rank != '':
+            graph.add((observation, DIRECT.P1352, _decimal('rank', candidate.rank)))
+        if candidate.score != '':
+            _add_property_value(graph, observation, SIO.SIO_000008, Literal(score_field), _decimal(score_field, candidate.score))
         if candidate.adduct:
             _add_property_value(graph, observation, SIO.SIO_000008, Literal(adduct_field), Literal(candidate.adduct))
         for subject, predicate, text in [
             (observation, DCTERMS.source, candidate.evidence),
             (result, DIRECT.P234, candidate.inchi),
             (result, DIRECT.P274, candidate.formula),
-            (result, SDO.smiles, candidate.smiles),
+            (result, smiles, candidate.smiles),
             (result, RDFS.label, candidate.name),
         ]:
             if text:
@@ -115,18 +112,18 @@ def chemical_graph(pipeline, candidates):
             if not re.fullmatch(r'Q[1-9][0-9]*', match.qid):
                 raise ValueError(f'Invalid reported chemical QID {match.qid!r}')
             item = WIKIDATA[match.qid]
-            if match not in references:
-                reference = references[match] = BNode()
-                graph.add((reference, RDFS.seeAlso, item))
-                graph.add((reference, DCTERMS.source, Literal(match.origin)))
-                if match.name:
-                    graph.add((reference, RDFS.label, Literal(match.name)))
-                add_key(graph, reference, match.key)
-                if match.isomeric_smiles:
-                    graph.add((reference, DIRECT.P2017, Literal(match.isomeric_smiles)))
-                for identifier in match.pubchem:
-                    graph.add((reference, DIRECT.P662, Literal(identifier)))
-            graph.add((result, PROV.wasDerivedFrom, references[match]))
+            graph.add((result, RDFS.seeAlso, item))
+            graph.add((result, DCTERMS.source, Literal(match.origin)))
+            if match in described:
+                continue
+            described.add(match)
+            if match.name:
+                graph.add((item, RDFS.label, Literal(match.name)))
+            add_key(graph, item, match.key)
+            if match.isomeric_smiles:
+                graph.add((item, DIRECT.P2017, Literal(match.isomeric_smiles)))
+            for identifier in match.pubchem:
+                graph.add((item, DIRECT.P662, Literal(identifier)))
     return graph
 
 
@@ -139,7 +136,8 @@ def inventory(graph):
     """Count hypotheses separately from the distinct structures those hypotheses describe."""
     full, connectivity, full_items, related_items = set(), set(), set(), set()
     observations = linked = 0
-    for result in graph.objects(None, SOSA.hasResult):
+    for observation in graph.subjects(SOSA.observedProperty, WIKIDATA.Q500256):
+        result = graph.value(observation, SOSA.hasResult, any=False)
         observations += 1
         key = graph.value(result, DIRECT.P235, any=False)
         if key is not None:
@@ -148,11 +146,9 @@ def inventory(graph):
         for identifier in graph.objects(result, SDO.identifier):
             if (identifier, SDO.propertyID, CONNECTIVITY_SCHEME) in graph:
                 connectivity.update(map(str, graph.objects(identifier, SDO.value)))
-        associated = False
-        for reference in graph.objects(result, PROV.wasDerivedFrom):
-            exact = key is not None and (reference, DIRECT.P235, key) in graph
-            for item in graph.objects(reference, RDFS.seeAlso):
-                (full_items if exact else related_items).add(item)
-                associated = True
-        linked += associated
+        items = set(graph.objects(result, RDFS.seeAlso))
+        exact = {item for item in items if key is not None and (item, DIRECT.P235, key) in graph}
+        full_items |= exact
+        related_items |= items - exact
+        linked += bool(items)
     return observations, linked, {'full InChIKeys': full, 'connectivity blocks': connectivity, 'full-key Wikidata items': full_items, 'other Wikidata associations': related_items}

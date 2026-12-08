@@ -13,32 +13,28 @@ WIKIDATA = 'http://www.wikidata.org/entity/'
 FIXTURE = '''
 @prefix ex: <https://example.org/> .
 @prefix dct: <http://purl.org/dc/terms/> .
-@prefix dwciri: <http://rs.tdwg.org/dwc/iri/> .
-@prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix schema: <https://schema.org/> .
 @prefix sosa: <http://www.w3.org/ns/sosa/> .
 @prefix wd: <http://www.wikidata.org/entity/> .
 @prefix wdt: <http://www.wikidata.org/prop/direct/> .
-ex:alpha a sosa:Sample ; prov:wasDerivedFrom ex:plantA .
-ex:beta a sosa:Sample ; prov:wasDerivedFrom ex:plantB .
-[] dct:subject ex:plantA ; dwciri:toTaxon wd:Q1 .
-[] dct:subject ex:plantB ; dwciri:toTaxon wd:Q2 .
-[] prov:used ex:alpha ; dct:relation ex:fileA .
-[] prov:used ex:beta ; dct:relation ex:fileB .
-ex:featureA prov:wasDerivedFrom ex:fileA ; dct:identifier "1" .
-ex:featureB prov:wasDerivedFrom ex:fileB ; dct:identifier "1" .
+ex:alpha sosa:isSampleOf wd:Q1 .
+ex:beta sosa:isSampleOf wd:Q2 .
+[] a sosa:Observation ; sosa:observedProperty wd:Q2360668 ; sosa:hasFeatureOfInterest ex:alpha ; sosa:hasResult ex:fileA .
+[] a sosa:Observation ; sosa:observedProperty wd:Q2360668 ; sosa:hasFeatureOfInterest ex:beta ; sosa:hasResult ex:fileB .
+ex:featureA wdt:P144 ex:fileA ; dct:identifier "1" .
+ex:featureB wdt:P144 ex:fileB ; dct:identifier "1" .
 [] a sosa:Observation ; sosa:observedProperty wd:Q500256 ; sosa:hasFeatureOfInterest ex:featureA ;
-   prov:used ex:software ; sosa:usedProcedure ex:methodA ; sosa:hasResult ex:resultA .
+   sosa:madeBySensor ex:software ; sosa:usedProcedure ex:methodA ; sosa:hasResult ex:resultA .
 [] a sosa:Observation ; sosa:observedProperty wd:Q500256 ; sosa:hasFeatureOfInterest ex:featureB ;
-   prov:used ex:software ; sosa:usedProcedure ex:methodB ; sosa:hasResult ex:resultB .
-ex:resultA wdt:P235 "AAAAAAAAAAAAAA-BBBBBBBBBB-C" ;
-    prov:wasDerivedFrom [ rdfs:seeAlso wd:Q10 ; wdt:P235 "AAAAAAAAAAAAAA-BBBBBBBBBB-C" ],
-                        [ rdfs:seeAlso wd:Q11 ; wdt:P235 "AAAAAAAAAAAAAA-DDDDDDDDDD-C" ],
-                        [ rdfs:seeAlso wd:Q12 ; wdt:P235 "EEEEEEEEEEEEEE-BBBBBBBBBB-C" ] .
+   sosa:madeBySensor ex:software ; sosa:usedProcedure ex:methodB ; sosa:hasResult ex:resultB .
+ex:resultA wdt:P235 "AAAAAAAAAAAAAA-BBBBBBBBBB-C" ; rdfs:seeAlso wd:Q10, wd:Q11, wd:Q12 .
 ex:resultB schema:identifier [ schema:propertyID "InChIKey connectivity block" ; schema:value "AAAAAAAAAAAAAA" ] ;
-    prov:wasDerivedFrom [ rdfs:seeAlso wd:Q10 ; wdt:P235 "AAAAAAAAAAAAAA-BBBBBBBBBB-C" ],
-                        [ rdfs:seeAlso wd:Q13 ] .
+    rdfs:seeAlso wd:Q10, wd:Q13 .
+# Two sources may record different keys for one item. The strongest agreement describes the association.
+wd:Q10 wdt:P235 "AAAAAAAAAAAAAA-BBBBBBBBBB-C", "FFFFFFFFFFFFFF-BBBBBBBBBB-C" .
+wd:Q11 wdt:P235 "AAAAAAAAAAAAAA-DDDDDDDDDD-C" .
+wd:Q12 wdt:P235 "EEEEEEEEEEEEEE-BBBBBBBBBB-C" .
 '''
 
 

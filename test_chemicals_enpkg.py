@@ -4,10 +4,10 @@ import unittest
 from pathlib import Path
 
 from rdflib import Literal, Namespace, RDF, URIRef
-from rdflib.namespace import DCTERMS, PROV, RDFS, SOSA, XSD
+from rdflib.namespace import DCTERMS, RDFS, SOSA, XSD
 
 from chemical_schema import export_chemicals, inventory
-from test_chemical_schema import HAS_ATTRIBUTE, SCHEMA, assert_external_vocabulary, property_values
+from test_chemical_schema import HAS_ATTRIBUTE, SCHEMA, annotations, assert_external_vocabulary, property_values, rank
 from test_shared_schema import native_trial, write_table
 
 
@@ -54,7 +54,7 @@ class EnpkgChemicalTest(unittest.TestCase):
             chemical_trial(trial)
             graph = export_chemicals('enpkg', trial)
             assert_external_vocabulary(self, graph)
-            observations = set(graph.subjects(RDF.type, SOSA.Observation))
+            observations = annotations(graph)
             self.assertEqual(len(observations), 4)
             results = {graph.value(observation, SOSA.hasResult, any=False) for observation in observations}
             self.assertEqual(len(results), 4)
@@ -62,15 +62,15 @@ class EnpkgChemicalTest(unittest.TestCase):
             self.assertEqual(len(features), 1)
             self.assertEqual(len({graph.value(observation, SOSA.usedProcedure, any=False) for observation in observations}), 2)
             expected = {
-                'structure_identifications.tsv#1': ('structurePerIdRank', '1.0', 'CSI:FingerIDScore', '-17.1', '[M + H]+'),
-                'structure_identifications.tsv#2': ('structurePerIdRank', '2.0', 'CSI:FingerIDScore', '-25.6', '[M + H]+'),
-                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#1': ('rank_final', '1.0', 'final_score', '9.5', 'pos_1_1proton'),
-                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#2': ('rank_final', '1.0', 'final_score', '9.5', ''),
+                'structure_identifications.tsv#1': ('1.0', 'CSI:FingerIDScore', '-17.1', '[M + H]+'),
+                'structure_identifications.tsv#2': ('2.0', 'CSI:FingerIDScore', '-25.6', '[M + H]+'),
+                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#1': ('1.0', 'final_score', '9.5', 'pos_1_1proton'),
+                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#2': ('1.0', 'final_score', '9.5', ''),
             }
             for observation in observations:
                 identifier = str(graph.value(observation, DCTERMS.identifier, any=False))
-                rank_name, rank, score_name, score, adduct = expected.pop(identifier)
-                self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, rank_name), [Literal(rank, datatype=XSD.decimal)])
+                position, score_name, score, adduct = expected.pop(identifier)
+                self.assertEqual(rank(graph, observation), Literal(position, datatype=XSD.decimal))
                 self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, score_name), [Literal(score, datatype=XSD.decimal)])
                 self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'adduct'), [Literal(adduct)] if adduct else [])
             self.assertFalse(expected)
@@ -78,25 +78,26 @@ class EnpkgChemicalTest(unittest.TestCase):
             ambiguous = {result for result in results if property_values(graph, result, SCHEMA.identifier, 'InChIKey connectivity block') == [Literal('JVTAAEKCZFNVCJ')]}
             self.assertEqual(len(ambiguous), 2)
             for result in ambiguous:
-                self.assertEqual(set(graph.objects(result, PROV.wasDerivedFrom / RDFS.seeAlso)), {WD.Q101, WD.Q102})
-                self.assertIn((result, SCHEMA.smiles, Literal('CCC(C)O')), graph)
+                self.assertEqual(set(graph.objects(result, RDFS.seeAlso)), {WD.Q101, WD.Q102})
+                self.assertEqual(set(graph.objects(result, DCTERMS.source)), {Literal('ENPKG structure metadata')})
                 self.assertFalse(list(graph.objects(result, WDT.P235)))
+            # Only the ISDB column is documented as a two-dimensional SMILES.
+            self.assertEqual(len(ambiguous & set(graph.subjects(SCHEMA.smiles, Literal('CCC(C)O')))), 1)
+            self.assertEqual(len(ambiguous & set(graph.subjects(WDT.P233, Literal('CCC(C)O')))), 1)
             self.assertEqual(inventory(graph), (4, 2, {
                 'full InChIKeys': set(), 'connectivity blocks': {'JVTAAEKCZFNVCJ', 'LFQSCWFLJHTTHZ'},
                 'full-key Wikidata items': set(), 'other Wikidata associations': {WD.Q101, WD.Q102},
             }))
-            for result in ambiguous:
-                records = set(graph.objects(result, PROV.wasDerivedFrom))
-                first, = records & set(graph.subjects(RDFS.seeAlso, WD.Q101))
-                second, = records & set(graph.subjects(RDFS.seeAlso, WD.Q102))
-                self.assertIn((first, WDT.P2017, Literal('CC[C@H](C)O')), graph)
-                self.assertFalse(list(graph.objects(second, WDT.P2017)))
+            self.assertEqual(set(graph.objects(WD.Q101, WDT.P235)), {Literal('JVTAAEKCZFNVCJ-BYPYZUCNSA-N')})
+            self.assertEqual(set(graph.objects(WD.Q102, WDT.P235)), {Literal('JVTAAEKCZFNVCJ-SCSAIBSYSA-N')})
+            self.assertEqual(set(graph.objects(WD.Q101, WDT.P2017)), {Literal('CC[C@H](C)O')})
+            self.assertFalse(list(graph.objects(WD.Q102, WDT.P2017)))
             butanol, = set(graph.subjects(WDT.P234, Literal('InChI=1S/C4H10O/c1-3-4(2)5/h4-5H,3H2,1-2H3'))) & results
             self.assertIn((butanol, WDT.P662, Literal('6568')), graph)
             self.assertEqual(len(set(graph.subjects(WDT.P274, Literal('C4H10O'))) & results), 3)
-            for smiles in ['CCOCC', 'CCO']:
-                unresolved, = set(graph.subjects(SCHEMA.smiles, Literal(smiles))) & results
-                self.assertFalse(list(graph.objects(unresolved, PROV.wasDerivedFrom)))
+            for predicate, smiles in [(SCHEMA.smiles, 'CCOCC'), (WDT.P233, 'CCO')]:
+                unresolved, = set(graph.subjects(predicate, Literal(smiles))) & results
+                self.assertFalse(list(graph.objects(unresolved, RDFS.seeAlso)))
 
     def test_without_native_reference_database_all_candidates_remain_unresolved(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -104,7 +105,7 @@ class EnpkgChemicalTest(unittest.TestCase):
             _, _, metadata = chemical_trial(trial)
             metadata.unlink()
             graph = export_chemicals('enpkg', trial)
-            self.assertEqual(len(set(graph.subjects(RDF.type, SOSA.Observation))), 4)
+            self.assertEqual(len(annotations(graph)), 4)
             self.assertEqual(inventory(graph)[1], 0)
 
     def test_optional_sirius_reports_keep_de_novo_and_spectral_references_separate(self):
@@ -120,7 +121,7 @@ class EnpkgChemicalTest(unittest.TestCase):
                     ['1', '1', '0.8', '[M + H]+', 'CCO', 'ethanol', 'splash10-0002-0900000000-example', 'LFQSCWFLJHTTHZ', analog],
                 ])
             graph = export_chemicals('enpkg', trial)
-            observations = set(graph.subjects(RDF.type, SOSA.Observation))
+            observations = annotations(graph)
             self.assertEqual(len(observations), 7)
             procedures = {
                 'structure_identifications.tsv': SIRIUS.CSIFingerID,
@@ -132,13 +133,14 @@ class EnpkgChemicalTest(unittest.TestCase):
             for observation in observations:
                 report = str(graph.value(observation, DCTERMS.identifier, any=False)).split('#')[0]
                 self.assertEqual(graph.value(observation, SOSA.usedProcedure, any=False), procedures[report])
-                self.assertEqual(graph.value(observation, PROV.used, any=False), ENPKG if procedures[report] == REWEIGHTING else WD.Q124358188)
+                self.assertEqual(graph.value(observation, SOSA.madeBySensor, any=False), ENPKG if procedures[report] == REWEIGHTING else WD.Q124358188)
                 if report.startswith('spectral_matches'):
-                    self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'spectralMatchRank'), [Literal('1.0', datatype=XSD.decimal)])
+                    self.assertEqual(rank(graph, observation), Literal('1.0', datatype=XSD.decimal))
                     self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'similarity'), [Literal('0.8', datatype=XSD.decimal)])
                     self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'referenceAdduct'), [Literal('[M + H]+')])
             assert_external_vocabulary(self, graph)
-            self.assertEqual(len(set(graph.subjects(SCHEMA.smiles, Literal('CCO')))), 4)
+            self.assertEqual(len(set(graph.subjects(SCHEMA.smiles, Literal('CCO')))), 3)
+            self.assertEqual(len(set(graph.subjects(WDT.P233, Literal('CCO')))), 1)
 
     def test_invalid_native_evidence_rejects_the_export(self):
         for problem in ['missing table', 'wrong header', 'missing feature', 'invalid PubChem CID']:

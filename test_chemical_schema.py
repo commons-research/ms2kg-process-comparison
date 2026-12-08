@@ -1,7 +1,7 @@
 import unittest
 
 from rdflib import Literal, Namespace, URIRef
-from rdflib.namespace import DCTERMS, OWL, PROV, RDF, RDFS, SOSA
+from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SOSA, XSD
 
 from chemical_records import Candidate, Match
 from chemical_schema import chemical_graph, inventory
@@ -11,12 +11,21 @@ SCHEMA = Namespace('https://schema.org/')
 HAS_ATTRIBUTE = URIRef('http://semanticscience.org/resource/SIO_000008')
 DIRECT = Namespace('http://www.wikidata.org/prop/direct/')
 WIKIDATA = Namespace('http://www.wikidata.org/entity/')
+STRUCTURE = WIKIDATA.Q500256
 
 
 def property_values(graph, subject, predicate, name):
     return [value for node in graph.objects(subject, predicate)
             if (node, RDF.type, SCHEMA.PropertyValue) in graph and (node, SCHEMA.propertyID, Literal(name)) in graph
             for value in graph.objects(node, SCHEMA.value)]
+
+
+def annotations(graph):
+    return set(graph.subjects(SOSA.observedProperty, STRUCTURE))
+
+
+def rank(graph, observation):
+    return graph.value(observation, DIRECT.P1352, any=False)
 
 
 def assert_external_vocabulary(test, graph):
@@ -33,15 +42,16 @@ class ChemicalGraphTest(unittest.TestCase):
             Match('Q105', '', 'reported association without key'),
         ))
         graph = chemical_graph('flock', [source])
-        observation, = graph.subjects(RDF.type, SOSA.Observation)
+        observation, = annotations(graph)
+        self.assertIn((observation, RDF.type, SOSA.Observation), graph)
         result, = graph.objects(observation, SOSA.hasResult)
-        references = {(item, graph.value(record, DIRECT.P235), graph.value(record, DCTERMS.source))
-                      for record in graph.objects(result, PROV.wasDerivedFrom) for item in graph.objects(record, RDFS.seeAlso)}
-        self.assertEqual(references, {
-            (WIKIDATA.Q218642, Literal(source.key), Literal('Wikidata index')),
-            (WIKIDATA.Q236975, Literal('QNAYBMKLOCPYGJ-UWTATZPHSA-N'), Literal('LOTUS')),
-            (WIKIDATA.Q105, None, Literal('reported association without key')),
+        self.assertEqual({(item, graph.value(item, DIRECT.P235, any=False)) for item in graph.objects(result, RDFS.seeAlso)}, {
+            (WIKIDATA.Q218642, Literal(source.key)),
+            (WIKIDATA.Q236975, Literal('QNAYBMKLOCPYGJ-UWTATZPHSA-N')),
+            (WIKIDATA.Q105, None),
         })
+        self.assertEqual(set(graph.objects(result, DCTERMS.source)),
+                         {Literal('Wikidata index'), Literal('LOTUS'), Literal('reported association without key')})
         self.assertEqual(inventory(graph), (1, 1, {
             'full InChIKeys': {source.key}, 'connectivity blocks': {'QNAYBMKLOCPYGJ'},
             'full-key Wikidata items': {WIKIDATA.Q218642}, 'other Wikidata associations': {WIKIDATA.Q236975, WIKIDATA.Q105},
@@ -51,7 +61,18 @@ class ChemicalGraphTest(unittest.TestCase):
         self.assertIn((result, SCHEMA.smiles, Literal(source.smiles)), graph)
         self.assertFalse(any(graph.triples((result, DIRECT.P233, None))))
         self.assertFalse(any(graph.triples((None, OWL.sameAs, None))))
+        self.assertEqual(rank(graph, observation), Literal('1.0', datatype=XSD.decimal))
+        self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'combined_score'), [Literal('0.63', datatype=XSD.decimal)])
         feature, = graph.objects(observation, SOSA.hasFeatureOfInterest)
         raw = URIRef('https://github.com/commons-research/ms2kg-process-comparison#10018590/file/VGF151_E05_pos.mzXML')
-        self.assertIn((feature, PROV.wasDerivedFrom, raw), graph)
+        self.assertIn((feature, DIRECT.P144, raw), graph)
         assert_external_vocabulary(self, graph)
+
+    def test_two_dimensional_smiles_use_the_wikidata_property_only_where_the_source_documents_it(self):
+        candidates = [Candidate(filename='VGF151_E05_pos.mzXML', feature='1', method=method, identifier=method, smiles='CCO')
+                      for method in ('isdb', 'sirius')]
+        graph = chemical_graph('enpkg', candidates)
+        by_identifier = {str(graph.value(observation, DCTERMS.identifier)): graph.value(observation, SOSA.hasResult)
+                         for observation in annotations(graph)}
+        self.assertEqual(set(graph.predicate_objects(by_identifier['isdb'])), {(DIRECT.P233, Literal('CCO'))})
+        self.assertEqual(set(graph.predicate_objects(by_identifier['sirius'])), {(SCHEMA.smiles, Literal('CCO'))})
