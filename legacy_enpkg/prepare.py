@@ -15,7 +15,7 @@ import yaml
 from packaging.requirements import Requirement
 
 
-REVISION = "53aff82d01be6856cfd12a9910ddb9fff93dc0bd"
+REVISION = "1d72c9faa96a73503b622f8816d281bc41439b49"
 TAXONOMY = "02_enpkg_taxo_enhancer/src/taxo_info_fetcher.py"
 LOCAL_TAXONOMY_SHA256 = "deb7eca47dbeeba193578bae0c59b797f5042e84679de57e33994b8c8c41a8a5"
 ISDB = Path("03_enpkg_mn_isdb_isdb_taxo")

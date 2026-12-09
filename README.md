@@ -14,7 +14,7 @@ On Linux, install GNU Make, GNU `time`, `uv` and Python 3.11 or later. Provision
 make compare
 ```
 
-Each invocation creates a private `runs/run-*/` directory and runs each pipeline **once**. No previous trial is reused or overwritten. ENPKG uses [`for-benchmark` at `53aff82d01`](https://github.com/enpkg/enpkg_full/tree/53aff82d01be6856cfd12a9910ddb9fff93dc0bd). Flock uses the [pinned source revisions](flock/sources.lock) and [Mato job](flock/job.toml).
+Each invocation creates a private `runs/run-*/` directory and runs each pipeline **once**. No previous trial is reused or overwritten. ENPKG uses [commit `1d72c9faa9`](https://github.com/enpkg/enpkg_full/tree/1d72c9faa96a73503b622f8816d281bc41439b49). Flock uses the [pinned source revisions](flock/sources.lock) and [Mato job](flock/job.toml).
 
 | Inside the printed run directory | What to inspect |
 |---|---|

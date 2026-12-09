@@ -15,14 +15,14 @@ Run this from the comparison repository root after provisioning both workflows. 
 
 ## One-time setup
 
-Install [MZmine 4.11.0 and configure its license](MZMINE.md). Install [ENPKG at the fixed revision](https://github.com/enpkg/enpkg_full/tree/53aff82d01be6856cfd12a9910ddb9fff93dc0bd) with its locked Python environment. From the comparison repository root, use the commands below for a fresh installation. Set `ENPKG_ROOT` to an absolute path to install elsewhere.
+Install [MZmine 4.11.0 and configure its license](MZMINE.md). Install [ENPKG at the fixed revision](https://github.com/enpkg/enpkg_full/tree/1d72c9faa96a73503b622f8816d281bc41439b49) with its locked Python environment. From the comparison repository root, use the commands below for a fresh installation. Set `ENPKG_ROOT` to an absolute path to install elsewhere.
 
 ```bash
 (
   set -eu
   installed=${ENPKG_ROOT:-legacy_enpkg/upstream-fixed}
   git clone https://github.com/enpkg/enpkg_full.git "$installed"
-  git -C "$installed" checkout --detach 53aff82d01be6856cfd12a9910ddb9fff93dc0bd
+  git -C "$installed" checkout --detach 1d72c9faa96a73503b622f8816d281bc41439b49
   git -C "$installed" apply "$PWD/legacy_enpkg/patches/taxonomy.patch"
   cd "$installed"
   uv sync --frozen --python 3.11
@@ -41,6 +41,6 @@ Stage the two reference files outside the timer in the external checkout. The li
 )
 ```
 
-Install SIRIUS 6.5.4 at `sirius-install/sirius/bin/sirius` inside the external checkout or set `PATH_TO_SIRIUS` to its absolute executable path. Configure `SIRIUS_USERNAME` and `SIRIUS_PASSWORD` for an authorized account following the [upstream instructions](https://github.com/enpkg/enpkg_full/blob/53aff82d01be6856cfd12a9910ddb9fff93dc0bd/README.md#-install-sirius-locally). Keep the external checkout's `.env` and the trial's `sirius.log` private. The comparison repository's `.env` is for MZmine.
+Install SIRIUS 6.5.4 at `sirius-install/sirius/bin/sirius` inside the external checkout or set `PATH_TO_SIRIUS` to its absolute executable path. Configure `SIRIUS_USERNAME` and `SIRIUS_PASSWORD` for an authorized account following the [upstream instructions](https://github.com/enpkg/enpkg_full/blob/1d72c9faa96a73503b622f8816d281bc41439b49/README.md#-install-sirius-locally). Keep the external checkout's `.env` and the trial's `sirius.log` private. The comparison repository's `.env` is for MZmine.
 
 The [taxonomy patch](patches/taxonomy.patch) pins the workstation's Wikidata query, request headers, timeout and HTTP error handling. Its SHA-256 is `748d5c70980623b6e95eb5418037e54c5c449f220822bb6bb9db60b954b86894`. Preparation checks the revision and patched source digest, rejects other tracked changes, and records the diff in `installed-taxonomy.patch` alongside `enpkg-provenance.json` in the fresh ENPKG trial directory. SIRIUS and live enrichment responses depend on service access and state at run time.

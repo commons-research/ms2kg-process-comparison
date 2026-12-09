@@ -65,4 +65,4 @@ The MZmine `4.11.0` exporters append these suffixes to each CLI output stem. Che
 | `<stem>_iimn_fbmn_quant.csv` | Legacy quantification table with `row ID`, `row m/z`, `row retention time` and exactly one `Peak area` column |
 | `<stem>_sirius.mgf` | SIRIUS spectra |
 
-The launcher stages only those three files per spectrum in the trial's configured `source_path`. The [ENPKG organizer](https://github.com/enpkg/enpkg_full/blob/53aff82d01be6856cfd12a9910ddb9fff93dc0bd/01_enpkg_data_organization/src/create_architecture.py#L59-L147) matches their names against the raw filename stems in the canonical sample table and renames them by sample and polarity.
+The launcher stages only those three files per spectrum in the trial's configured `source_path`. The [ENPKG organizer](https://github.com/enpkg/enpkg_full/blob/1d72c9faa96a73503b622f8816d281bc41439b49/01_enpkg_data_organization/src/create_architecture.py#L59-L147) matches their names against the raw filename stems in the canonical sample table and renames them by sample and polarity.

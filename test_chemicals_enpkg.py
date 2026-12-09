@@ -14,7 +14,7 @@ from test_shared_schema import native_trial, write_table
 SIRIUS = Namespace('https://v6.docs.sirius-ms.io/methods-background/#')
 SEARCH_MODE = Namespace('https://github.com/sirius-ms/sirius/blob/v6.5.4/sirius-sdk/sirius-sdk.openapi/docs/SpectralMatchType.md#')
 ENPKG = URIRef('https://github.com/enpkg/enpkg_full')
-REWEIGHTING = URIRef(f'{ENPKG}/blob/53aff82d01be6856cfd12a9910ddb9fff93dc0bd/03_enpkg_mn_isdb_isdb_taxo/README.md')
+REWEIGHTING = URIRef(f'{ENPKG}/blob/1d72c9faa96a73503b622f8816d281bc41439b49/03_enpkg_mn_isdb_isdb_taxo/README.md')
 WD = Namespace('http://www.wikidata.org/entity/')
 WDT = Namespace('http://www.wikidata.org/prop/direct/')
 SAMPLE = 'VGF151_E05'
