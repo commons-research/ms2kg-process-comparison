@@ -40,12 +40,13 @@ Acquisitions and annotations are both `sosa:Observation`. Their `sosa:observedPr
 | Rank of the candidate | [`wdt:P1352`](https://www.wikidata.org/wiki/Property:P1352) ranking | Wikidata |
 | Score and adduct as reported | `sio:SIO_000008` to a `schema:PropertyValue` holding the native field name and value | SIO, schema.org. Wikidata has no property for either. |
 | Candidate structure | `sosa:hasResult` | SOSA |
-| InChI, full InChIKey, formula, PubChem CID | `wdt:P234`, `wdt:P235`, `wdt:P274`, `wdt:P662` | Wikidata |
+| Annotation identifier, and the library evidence identifier where the tool reports one | `dcterms:identifier`, `dcterms:source` on the annotation | Dublin Core |
+| InChI, full InChIKey and formula of the candidate | `wdt:P234`, `wdt:P235`, `wdt:P274` | Wikidata |
 | SMILES documented as two-dimensional | [`wdt:P233`](https://www.wikidata.org/wiki/Property:P233), the string as reported | Wikidata. Today only the ISDB column `structure_smiles_2D`. |
 | SMILES of undocumented flavour | `schema:smiles` | schema.org |
 | 14-letter InChIKey connectivity block | `schema:identifier` to a `schema:PropertyValue` named `InChIKey connectivity block` | schema.org. A short block cannot satisfy `wdt:P235`. |
 | Wikidata chemical matched to a candidate | `rdfs:seeAlso` the Wikidata item, with the match origin in `dcterms:source` | RDFS |
-| Key, isomeric SMILES, CID and label of that chemical | `wdt:P235`, `wdt:P2017`, `wdt:P662`, `rdfs:label` on the Wikidata item itself | Wikidata |
+| Key, isomeric SMILES, PubChem CID and label of that chemical | `wdt:P235`, `wdt:P2017`, `wdt:P662`, `rdfs:label` on the Wikidata item itself. A candidate carries no PubChem list of its own. | Wikidata |
 
 No graph states that a chemical is found in a taxon. A candidate annotation does not establish that. The comparison derives candidate pairs by following the links above.
 

@@ -27,6 +27,5 @@ class Candidate:
     score: str = ''
     evidence: str = ''
     adduct: str = ''
-    pubchem: tuple[str, ...] = ()
     matches: tuple[Match, ...] = ()
     formula: str = ''

@@ -73,6 +73,8 @@ class EnpkgChemicalTest(unittest.TestCase):
                 self.assertEqual(rank(graph, observation), Literal(position, datatype=XSD.decimal))
                 self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, score_name), [Literal(score, datatype=XSD.decimal)])
                 self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'adduct'), [Literal(adduct)] if adduct else [])
+                if identifier.startswith('structure_identifications'):
+                    self.assertFalse(list(graph.objects(observation, DCTERMS.source)))
             self.assertFalse(expected)
             self.assertTrue(any('MS1_match' in str(graph.value(observation, DCTERMS.source)) for observation in observations))
             ambiguous = {result for result in results if property_values(graph, result, SCHEMA.identifier, 'InChIKey connectivity block') == [Literal('JVTAAEKCZFNVCJ')]}
@@ -92,8 +94,7 @@ class EnpkgChemicalTest(unittest.TestCase):
             self.assertEqual(set(graph.objects(WD.Q102, WDT.P235)), {Literal('JVTAAEKCZFNVCJ-SCSAIBSYSA-N')})
             self.assertEqual(set(graph.objects(WD.Q101, WDT.P2017)), {Literal('CC[C@H](C)O')})
             self.assertFalse(list(graph.objects(WD.Q102, WDT.P2017)))
-            butanol, = set(graph.subjects(WDT.P234, Literal('InChI=1S/C4H10O/c1-3-4(2)5/h4-5H,3H2,1-2H3'))) & results
-            self.assertIn((butanol, WDT.P662, Literal('6568')), graph)
+            self.assertFalse(list(graph.subject_objects(WDT.P662)))
             self.assertEqual(len(set(graph.subjects(WDT.P274, Literal('C4H10O'))) & results), 3)
             for predicate, smiles in [(SCHEMA.smiles, 'CCOCC'), (WDT.P233, 'CCO')]:
                 unresolved, = set(graph.subjects(predicate, Literal(smiles))) & results
@@ -143,7 +144,7 @@ class EnpkgChemicalTest(unittest.TestCase):
             self.assertEqual(len(set(graph.subjects(WDT.P233, Literal('CCO')))), 1)
 
     def test_invalid_native_evidence_rejects_the_export(self):
-        for problem in ['missing table', 'wrong header', 'missing feature', 'invalid PubChem CID']:
+        for problem in ['missing table', 'wrong header', 'missing feature']:
             with self.subTest(problem=problem), tempfile.TemporaryDirectory() as directory:
                 trial = Path(directory)
                 sirius, isdb, _ = chemical_trial(trial)
@@ -151,8 +152,6 @@ class EnpkgChemicalTest(unittest.TestCase):
                     sirius.unlink()
                 elif problem == 'wrong header':
                     write_table(isdb, ['feature_id', 'rank_final'], [['1', '1']])
-                elif problem == 'invalid PubChem CID':
-                    write_table(sirius, SIRIUS_HEADER, [['1', '1', '-17', '', '', 'CCO', '', '[M + H]+', 'C2H6O', 'unknown']])
                 else:
                     write_table(isdb, ISDB_HEADER, [['4', '', '1', '9.5', 'ISDB', '', 'CCO', '', 'C2H6O']])
                 with self.assertRaises((FileNotFoundError, ValueError)):

@@ -61,19 +61,14 @@ def _candidate(path, number, filename, feature, method, key, references, evidenc
         raise ValueError(f'Invalid connectivity key {key!r} at {path} data row {number}')
     identifier = f'{path.name}#{number}'
     return Candidate(filename=filename, feature=feature, method=method, identifier=identifier,
-                     key=key, matches=tuple(references.get(key, ())), evidence=evidence or identifier, **properties)
+                     key=key, matches=tuple(references.get(key, ())), evidence=evidence, **properties)
 
 
 def _sirius(path, filename, references, method):
-    columns = SIRIUS_COLUMNS + (('pubchemids',) if method == 'sirius' else ())
-    for number, row in _rows(path, columns):
-        pubchem = row.get('pubchemids', '')
-        if pubchem and not re.fullmatch(r'[1-9][0-9]*(?:;[1-9][0-9]*)*', pubchem):
-            raise ValueError(f'Invalid PubChem identifier list {pubchem!r} at {path} data row {number}')
+    for number, row in _rows(path, SIRIUS_COLUMNS):
         yield _candidate(path, number, filename, row['mappingFeatureId'], method, row['InChIkey2D'], references,
                          rank=row['structurePerIdRank'], score=row['CSI:FingerIDScore'], inchi=row['InChI'],
-                         smiles=row['smiles'], name=row['name'], adduct=row['adduct'], formula=row.get('molecularFormula', ''),
-                         pubchem=tuple(pubchem.split(';')) if pubchem else ())
+                         smiles=row['smiles'], name=row['name'], adduct=row['adduct'], formula=row.get('molecularFormula', ''))
 
 
 def _spectral(path, filename, references, method):

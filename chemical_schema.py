@@ -106,8 +106,6 @@ def chemical_graph(pipeline, candidates):
             if text:
                 graph.add((subject, predicate, Literal(text)))
         add_key(graph, result, candidate.key)
-        for identifier in candidate.pubchem:
-            graph.add((result, DIRECT.P662, Literal(identifier)))
         for match in candidate.matches:
             if not re.fullmatch(r'Q[1-9][0-9]*', match.qid):
                 raise ValueError(f'Invalid reported chemical QID {match.qid!r}')
