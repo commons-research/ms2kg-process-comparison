@@ -52,17 +52,22 @@ stage 05_workflow_make_adducts
 stage 06_workflow_annotate_mn_isdb
 require_file "$positive/isdb/${sample}_isdb_reweighted_flat_pos.tsv"
 require_file "$positive/molecular_network/${sample}_mn_pos.graphml"
-printf 'Running SIRIUS with private log %s/sirius.log\n' "$work"
-(
-    if [[ -f $installation/.env ]]; then
-        set -a
-        source "$installation/.env"
-        set +a
-    fi
-    : "${SIRIUS_USERNAME:?Missing SIRIUS_USERNAME}" "${SIRIUS_PASSWORD:?Missing SIRIUS_PASSWORD}"
-    unset PATH_TO_SIRIUS
-    stage 07_workflow_annotate_sirius
-) >"$work/sirius.log" 2>&1
+if [[ -n ${SIRIUS_FROM:-} ]]; then
+    printf 'Reusing SIRIUS outputs of %s\n' "$SIRIUS_FROM"
+    python -I -B "$MS2KG_ROOT/legacy_enpkg/reuse_sirius.py" "$SIRIUS_FROM" "$trial" "$sample" "$work/reused-outputs.tsv"
+else
+    printf 'Running SIRIUS with private log %s/sirius.log\n' "$work"
+    (
+        if [[ -f $installation/.env ]]; then
+            set -a
+            source "$installation/.env"
+            set +a
+        fi
+        : "${SIRIUS_USERNAME:?Missing SIRIUS_USERNAME}" "${SIRIUS_PASSWORD:?Missing SIRIUS_PASSWORD}"
+        unset PATH_TO_SIRIUS
+        stage 07_workflow_annotate_sirius
+    ) >"$work/sirius.log" 2>&1
+fi
 for summary in formula_identifications structure_identifications canopus_formula_summary; do
     require_file "$positive/${sample}_WORKSPACE_SIRIUS/$summary.tsv"
 done

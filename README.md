@@ -14,11 +14,13 @@ On Linux, install GNU Make, GNU `time`, `uv` and Python 3.11 or later. Provision
 make compare
 ```
 
-Each invocation creates a private `runs/run-*/` directory and runs each pipeline **once**. No previous trial is reused or overwritten. ENPKG uses [`for-benchmark` at `61986cdc8b`](https://github.com/enpkg/enpkg_full/tree/61986cdc8be7fcc6a20489db1a34c55b0357096e). Flock uses the [pinned source revisions](flock/sources.lock) and [Mato job](flock/job.toml).
+Each invocation creates a private `runs/run-*/` directory and runs each pipeline **once**. No previous trial is overwritten. ENPKG uses [`for-benchmark` at `61986cdc8b`](https://github.com/enpkg/enpkg_full/tree/61986cdc8be7fcc6a20489db1a34c55b0357096e). Flock uses the [pinned source revisions](flock/sources.lock) and [Mato job](flock/job.toml).
+
+ENPKG reruns SIRIUS by default. `make compare SIRIUS_FROM=runs/run-…` copies that earlier run's SIRIUS outputs instead, and stops unless the SIRIUS input spectra of both trials are byte-identical. The ENPKG wall time then excludes SIRIUS, and the trial's top structures match the earlier run.
 
 | Inside the printed run directory | What to inspect |
 |---|---|
-| `comparison.tsv` | Wall seconds and peak resident memory in KiB for native ETL and reconciliation separately, plus distinct triple counts for each graph |
+| `comparison.tsv` | Wall seconds and peak resident memory in KiB for native ETL and reconciliation separately, distinct triple counts for each graph, and in `reused_outputs` any stage copied from an earlier run |
 | `enpkg/native.sha256`, `flock/native.sha256` | Relative filenames and checksums of the original Turtle or N-Quads exports under each pipeline directory |
 | `enpkg/reconciled.ttl`, `flock/reconciled.ttl` | Each pipeline’s annotations expressed under the common schema |
 | `pair-summary.md`, `pair-evidence.tsv` | Shared and exclusive Wikidata taxon–chemical pairs, including annotation method and key agreement |

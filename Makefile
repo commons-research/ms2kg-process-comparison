@@ -5,12 +5,13 @@ dependencies := .venv/.comparison-dependencies
 .PHONY: help compare validate pairs viewer check
 help:
 	@echo 'make compare                Run ENPKG and Flock once each on the same input'
+	@echo '  SIRIUS_FROM=DIRECTORY     Reuse that run'"'"'s SIRIUS outputs when SIRIUS input is identical'
 	@echo 'make validate GRAPH=FILE    Validate a reconciled Turtle graph'
 	@echo 'make pairs RUN=DIRECTORY    Recompute pair evidence from two reconciled graphs'
 	@echo 'make viewer RUN=DIRECTORY   Publish a run under site/ for GitHub Pages (needs Docker)'
 
 compare: $(dependencies)
-	@$(python) -B pipeline.py
+	@$(python) -B pipeline.py $(if $(SIRIUS_FROM),--sirius-from "$(SIRIUS_FROM)")
 
 validate: $(dependencies)
 	@test -n "$(GRAPH)" || { echo 'Supply GRAPH=/path/to/reconciled.ttl' >&2; exit 2; }

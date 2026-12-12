@@ -60,16 +60,22 @@ class SingleRunTest(unittest.TestCase):
                     )
                 command = [sys.executable, '-c', 'import os, shutil, sys\nfrom pathlib import Path\n'
                            'shutil.copytree(sys.argv[1], os.environ["MS2KG_WORK"], dirs_exist_ok=True)\n'
-                           'with open(sys.argv[2], "a") as log: print(Path(sys.argv[1]).name, os.environ["MS2KG_INPUT"], file=log)',
+                           'source = os.environ.get("SIRIUS_FROM", "-")\n'
+                           'if source != "-": (Path(os.environ["MS2KG_WORK"]) / "reused-outputs.tsv").write_text(f"07_workflow_annotate_sirius\\t{source}\\tdigest\\n")\n'
+                           'with open(sys.argv[2], "a") as log: print(Path(sys.argv[1]).name, os.environ["MS2KG_INPUT"], source, file=log)',
                            str(evidence), str(call_log)]
                 (profiles / f'{evidence.name}.toml').write_text(f'command = {json.dumps(command)}\nrdf = ["native/*.nq"]\n')
 
+            earlier = root / 'runs' / 'run-earlier'
+            (earlier / 'enpkg' / 'enpkg').mkdir(parents=True)
             with patch.dict(os.environ, ENPKG_ARCHIVE=str(archive)), patch.object(benchmark_input, 'INPUT_DIGESTS', digests), patch.object(benchmark_input, 'DATASET_SHA256', benchmark_input.sha256(archive)):
-                workspace = run_comparison(root / 'runs', profiles)
-            self.assertEqual(call_log.read_text().splitlines(), [f'{name} {workspace / "input"}' for name in ('enpkg', 'flock')])
+                workspace = run_comparison(root / 'runs', profiles, sirius_from=earlier)
+            self.assertEqual(call_log.read_text().splitlines(),
+                             [f'enpkg {workspace / "input"} {earlier}', f'flock {workspace / "input"} -'])
             with (workspace / 'comparison.tsv').open() as stream:
                 rows = list(csv.DictReader(stream, delimiter='\t'))
             self.assertEqual([row['pipeline'] for row in rows], ['enpkg', 'flock'])
+            self.assertEqual([row['reused_outputs'] for row in rows], [f'07_workflow_annotate_sirius from {earlier}', ''])
             for row, observations in zip(rows, (4, 3), strict=True):
                 self.assertEqual(int(row['native_distinct_triples']), 5)
                 trial = workspace / row['pipeline']
@@ -101,3 +107,10 @@ class SingleRunTest(unittest.TestCase):
             self.assertTrue((workspace / 'enpkg/native.log').is_file())
             self.assertFalse((workspace / 'flock').exists())
             self.assertFalse((workspace / 'comparison.tsv').exists())
+
+    def test_sirius_outputs_are_reused_only_from_an_earlier_enpkg_trial(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(ValueError, 'earlier ENPKG trial'):
+                run_comparison(root / 'runs', root, sirius_from=root / 'not-a-run')
+            self.assertFalse((root / 'runs').exists() and any((root / 'runs').iterdir()))

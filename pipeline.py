@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent
 RELEASE = "https://zenodo.org/records/10018590/files/enpkg_toy_dataset.zip?download=1"
 RDF_FORMATS = {".ttl": "turtle", ".nt": "nt", ".nq": "nquads", ".trig": "trig"}
 HEADER = ("pipeline", "wall_seconds", "peak_rss_kib", "native_distinct_triples",
-          "reconciliation_wall_seconds", "reconciliation_peak_rss_kib", "reconciled_distinct_triples")
+          "reconciliation_wall_seconds", "reconciliation_peak_rss_kib", "reconciled_distinct_triples", "reused_outputs")
 
 
 def strings(profile, field):
@@ -91,7 +91,15 @@ def measured(command, trial, stage, environment):
     return float(seconds), int(peak)
 
 
-def run_trial(name, trial, profile_path, directory, archive, shapes):
+def reused_outputs(trial):
+    record = trial / "reused-outputs.tsv"
+    if not record.exists():
+        return ""
+    return "; ".join(f"{stage} from {source}" for stage, source, _ in
+                     (line.split("\t") for line in record.read_text(encoding="utf-8").splitlines()))
+
+
+def run_trial(name, trial, profile_path, directory, archive, shapes, extra_environment=None):
     trial.mkdir()
     config = trial / "profile.toml"
     shutil.copyfile(profile_path, config)
@@ -100,7 +108,7 @@ def run_trial(name, trial, profile_path, directory, archive, shapes):
         raise ValueError(f"Unknown profile fields: {sorted(unknown)}")
     command, patterns = strings(profile, "command"), strings(profile, "rdf")
     environment = dict(os.environ, MS2KG_ROOT=str(ROOT), MS2KG_INPUT=str(directory),
-                       MS2KG_WORK=str(trial), MS2KG_CONFIG=str(config), LC_ALL="C")
+                       MS2KG_WORK=str(trial), MS2KG_CONFIG=str(config), LC_ALL="C", **(extra_environment or {}))
     if "prepare" in profile:
         with (trial / "prepare.log").open("xb") as stream:
             subprocess.run(strings(profile, "prepare"), cwd=ROOT, env={**environment, "MS2KG_ARCHIVE": str(archive)},
@@ -118,10 +126,17 @@ def run_trial(name, trial, profile_path, directory, archive, shapes):
     reconciliation_time = measured(reconciliation, trial, "reconciliation", environment)
     graph = Graph().parse(trial / "reconciled.ttl", format="turtle")
     validate_graph(graph, shapes)
-    return name, *native_time, native_count, *reconciliation_time, len(graph)
+    return name, *native_time, native_count, *reconciliation_time, len(graph), reused_outputs(trial)
 
 
-def run_comparison(runs=ROOT / "runs", profiles=ROOT / "pipelines"):
+def run_comparison(runs=ROOT / "runs", profiles=ROOT / "pipelines", sirius_from=None):
+    """Run each pipeline once on fresh input, optionally reusing the SIRIUS outputs of an earlier ENPKG trial."""
+    extra = {}
+    if sirius_from is not None:
+        sirius_from = Path(sirius_from).resolve()
+        if not (sirius_from / "enpkg" / "enpkg").is_dir():
+            raise ValueError(f"{sirius_from} is not an earlier ENPKG trial run directory")
+        extra["SIRIUS_FROM"] = str(sirius_from)
     runs = runs.resolve()
     runs.mkdir(parents=True, exist_ok=True)
     workspace = Path(tempfile.mkdtemp(prefix="run-", dir=runs))
@@ -134,7 +149,8 @@ def run_comparison(runs=ROOT / "runs", profiles=ROOT / "pipelines"):
     shapes_copy = workspace / SCHEMA.name
     shutil.copyfile(SCHEMA, shapes_copy)
     shapes = Graph().parse(shapes_copy, format="turtle")
-    rows = [run_trial(name, workspace / name, profiles / f"{name}.toml", directory, archive, shapes)
+    rows = [run_trial(name, workspace / name, profiles / f"{name}.toml", directory, archive, shapes,
+                      extra if name == "enpkg" else None)
             for name in ("enpkg", "flock")]
     compare(workspace, workspace)
     with (workspace / "comparison.tsv").open("x", encoding="utf-8", newline="") as stream:
@@ -147,9 +163,10 @@ def run_comparison(runs=ROOT / "runs", profiles=ROOT / "pipelines"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=Path, default=ROOT / "runs", help="parent directory for fresh workspaces")
+    parser.add_argument("--sirius-from", type=Path, help="earlier run whose ENPKG SIRIUS outputs are reused when SIRIUS input is identical")
     arguments = parser.parse_args()
     os.umask(0o077)
     try:
-        run_comparison(arguments.runs)
+        run_comparison(arguments.runs, sirius_from=arguments.sirius_from)
     except (OSError, ValueError, BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(1, f"Comparison failed: {error}\n")
