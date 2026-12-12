@@ -2,11 +2,12 @@
 python := .venv/bin/python
 dependencies := .venv/.comparison-dependencies
 
-.PHONY: help compare validate pairs check
+.PHONY: help compare validate pairs viewer check
 help:
 	@echo 'make compare                Run ENPKG and Flock once each on the same input'
 	@echo 'make validate GRAPH=FILE    Validate a reconciled Turtle graph'
 	@echo 'make pairs RUN=DIRECTORY    Recompute pair evidence from two reconciled graphs'
+	@echo 'make viewer RUN=DIRECTORY   Publish a run under site/ for GitHub Pages (needs Docker)'
 
 compare: $(dependencies)
 	@$(python) -B pipeline.py
@@ -18,6 +19,10 @@ validate: $(dependencies)
 pairs: $(dependencies)
 	@test -n "$(RUN)" || { echo 'Supply RUN=/path/to/comparison-run' >&2; exit 2; }
 	@$(python) -B rdf/compare_pairs.py --input-dir "$(RUN)" --output-dir "$(RUN)"
+
+viewer: $(dependencies)
+	@test -n "$(RUN)" || { echo 'Supply RUN=/path/to/comparison-run' >&2; exit 2; }
+	@$(python) -B -m viewer.build --run "$(RUN)" --site site
 
 check: $(dependencies)
 	@$(python) -B -m unittest discover

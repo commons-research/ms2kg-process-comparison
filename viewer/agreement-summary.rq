@@ -1,0 +1,28 @@
+# How many taxon and chemical pairs each number of pipelines reports, naming the pipeline when only one does.
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX sosa: <http://www.w3.org/ns/sosa/>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+
+SELECT ?pipelines ?onlyIn (COUNT(*) AS ?pairs)
+WHERE {
+  {
+    SELECT ?taxon ?chemical (COUNT(DISTINCT ?pipeline) AS ?pipelines) (SAMPLE(?pipeline) AS ?some)
+    WHERE {
+      GRAPH ?pipeline {
+        ?sample sosa:isSampleOf ?taxon .
+        ?acquisition sosa:hasFeatureOfInterest ?sample ; sosa:hasResult ?raw .
+        ?feature wdt:P144 ?raw .
+        ?annotation sosa:hasFeatureOfInterest ?feature ; sosa:observedProperty wd:Q500256 ;
+                    sosa:madeBySensor ?software ; sosa:usedProcedure ?procedure ; sosa:hasResult ?candidate .
+        ?candidate rdfs:seeAlso ?chemical .
+      }
+      FILTER(isIRI(?taxon) && REGEX(STR(?taxon), "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$"))
+      FILTER(isIRI(?chemical) && REGEX(STR(?chemical), "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$"))
+    }
+    GROUP BY ?taxon ?chemical
+  }
+  BIND(IF(?pipelines = 1, REPLACE(STR(?some), "^.*/", ""), "") AS ?onlyIn)
+}
+GROUP BY ?pipelines ?onlyIn
+ORDER BY DESC(?pipelines) ?onlyIn

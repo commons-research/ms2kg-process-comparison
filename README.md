@@ -2,7 +2,7 @@
 
 [![Shared graph comparison](https://github.com/commons-research/ms2kg-process-comparison/actions/workflows/comparison.yml/badge.svg)](https://github.com/commons-research/ms2kg-process-comparison/actions/workflows/comparison.yml)
 
-**[Common schema](schema/shapes-v3.ttl) · [Terms and validation guide](schema/README.md) · [Taxon–chemical pair query](rdf/taxon-chemical-pairs.rq)**
+**[Browse the latest trial](https://commons-research.github.io/ms2kg-process-comparison/) · [Common schema](schema/shapes-v3.ttl) · [Terms and validation guide](schema/README.md) · [Taxon–chemical pair query](rdf/taxon-chemical-pairs.rq)**
 
 ENPKG and Isla Gabriola Flock each process the same six raw acquisitions and sample metadata from [ENPKG toy dataset 0.2](https://doi.org/10.5281/zenodo.10018590). Each retains its native RDF. The two adapters map the native evidence into separate Turtle graphs that conform to the same tracked SHACL shapes. The shared graph names things with Wikidata items and properties and links them with SOSA. The [toy fixture](fixtures/toy-v3.ttl) gives expected sample facts for this dataset only.
 
@@ -25,4 +25,6 @@ Each invocation creates a private `runs/run-*/` directory and runs each pipeline
 
 Native counts take the union across documents and named graphs. Reconciliation represents the evidence covered by the common schema, so its triple count can be larger or smaller than the native count. The timers exclude setup, counting, SHACL validation and comparison. A single measurement describes this run. It cannot establish timing variability or confirm that a proposed chemical occurs in the sample.
 
-[Change the schema or an adapter](CONTRIBUTING.md). Keep raw logs, credentials, generated graphs and measurements out of Git.
+`make viewer RUN=runs/run-…` publishes a run's reconciled graphs as a new [rete](https://caviri.github.io/rete/) file under `site/`, one named graph per pipeline, and rewrites the page that opens it in the rete playground. Pushing `site/` to `main` deploys it to GitHub Pages. The published file is released under CC0 1.0.
+
+[Change the schema or an adapter](CONTRIBUTING.md). Keep raw logs, credentials, native graphs and measurements out of Git. Only the reconciled graphs of a published trial enter Git, under `site/`.

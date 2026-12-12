@@ -1,0 +1,25 @@
+# Each sample taxon's path to the Wikidata chemicals proposed for its features, first 500 rows.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX sosa: <http://www.w3.org/ns/sosa/>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?pipeline ?taxon ?file ?feature ?software ?rank ?candidateName ?chemical ?chemicalName
+WHERE {
+  GRAPH ?pipeline {
+    ?sample sosa:isSampleOf ?taxon .
+    ?acquisition sosa:hasFeatureOfInterest ?sample ; sosa:hasResult ?raw .
+    ?featureNode wdt:P144 ?raw ; dcterms:identifier ?feature .
+    ?annotation sosa:hasFeatureOfInterest ?featureNode ; sosa:observedProperty wd:Q500256 ;
+                sosa:madeBySensor ?software ; sosa:hasResult ?candidate .
+    ?candidate rdfs:seeAlso ?chemical .
+    OPTIONAL { ?raw rdfs:label ?file }
+    OPTIONAL { ?annotation wdt:P1352 ?rank }
+    OPTIONAL { ?candidate rdfs:label ?candidateName }
+    OPTIONAL { ?chemical rdfs:label ?chemicalName }
+  }
+}
+ORDER BY ?pipeline ?file xsd:integer(?feature) ?rank ?chemical
+LIMIT 500

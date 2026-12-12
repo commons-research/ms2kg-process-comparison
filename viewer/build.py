@@ -1,0 +1,161 @@
+"""Publish one comparison trial as a rete file and the GitHub Pages page that opens it."""
+
+import argparse
+import csv
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from datetime import datetime, timezone
+from html import escape
+from pathlib import Path
+from urllib.parse import urlencode
+
+from rdflib import Dataset, URIRef
+
+from rdf.compare_pairs import PIPELINES
+
+
+DIRECTORY = Path(__file__).resolve().parent
+REPOSITORY = 'https://github.com/commons-research/ms2kg-process-comparison'
+PAGES = 'https://commons-research.github.io/ms2kg-process-comparison'
+GRAPHS = f'{REPOSITORY}/graph/'
+PLAYGROUND = 'https://caviri.github.io/rete/docs/playground.html'
+DATASET = 'toy-0.2'
+SOURCE = 'https://doi.org/10.5281/zenodo.10018590'
+RETE_VERSION = '0.8.1'
+RETE = 'ghcr.io/caviri/rete-cli@sha256:f3018699fa20b3c0fa3519b75639d3acd19d004b6d6206f287cc6a2c519ac154'
+QUERIES = (
+    ('annotation-walk', 'From sample to Wikidata chemical',
+     'Each biological sample’s taxon, its raw file, the annotated feature, the candidate and the linked Wikidata chemical, per pipeline.'),
+    ('pair-agreement', 'Which pipelines report each pair',
+     'Every Wikidata taxon and chemical pair with the pipelines that report it, most widely reported first.'),
+    ('agreement-summary', 'How many pairs each pipeline shares',
+     'Pairs reported by every pipeline, by several, and by one pipeline only.'),
+)
+
+
+def query(name):
+    """Return the text of a starter query shipped with the viewer."""
+    return (DIRECTORY / f'{name}.rq').read_text(encoding='utf-8')
+
+
+def trial_date(run):
+    finished = (run / 'comparison.tsv').stat().st_mtime
+    return datetime.fromtimestamp(finished, timezone.utc).date().isoformat()
+
+
+def trial_quads(run):
+    """Put each pipeline's reconciled graph of a run into its own named graph."""
+    quads = Dataset()
+    for pipeline in PIPELINES:
+        path = (run / pipeline / 'reconciled.ttl').resolve(strict=True)
+        quads.graph(URIRef(GRAPHS + pipeline)).parse(path, format='turtle')
+    return quads
+
+
+def file_url(date):
+    return f'{PAGES}/{DATASET}/{date}.rete'
+
+
+def card(run, date):
+    """Describe the trial file in the Dataset Card that rete embeds in it."""
+    return {
+        'title': f'MS-to-KG pipelines on ENPKG toy dataset 0.2, trial of {date}',
+        'description': f'Reconciled graphs of {", ".join(PIPELINES)} under the shared schema, one named graph per pipeline, '
+                       f'below {GRAPHS}.',
+        'license': 'CC0-1.0',
+        'source': REPOSITORY,
+        'created': date,
+        'example_queries': [query(name) for name, _, _ in QUERIES],
+    }
+
+
+def playground_link(date, text=None):
+    fragment = {'url': file_url(date), 'mode': 'sparql'}
+    if text is not None:
+        fragment['q'] = text
+    return f'{PLAYGROUND}#{urlencode(fragment)}'
+
+
+def page(run, date):
+    """Write the page that describes a trial and opens its file with each starter query."""
+    revision = json.loads((run / 'enpkg' / 'enpkg-provenance.json').read_text(encoding='utf-8'))['revision']
+    sources = [line.split() for line in (run / 'flock' / 'flock' / 'sources.lock').read_text(encoding='utf-8').splitlines() if line.strip()]
+    with (run / 'comparison.tsv').open(encoding='utf-8', newline='') as stream:
+        triples = {row['pipeline']: row['reconciled_distinct_triples'] for row in csv.DictReader(stream, delimiter='\t')}
+    links = [f'<li><a href="{escape(playground_link(date, query(name)))}">{escape(title)}</a>. {escape(summary)}</li>'
+             for name, title, summary in QUERIES]
+    links.append(f'<li><a href="{escape(playground_link(date))}">Your own SPARQL</a>. '
+                 'Name a pipeline with <code>GRAPH &lt;…/graph/enpkg&gt;</code> or compare them with <code>GRAPH ?pipeline</code>.</li>')
+    rows = ''.join(f'<tr><td>{escape(pipeline)}</td><td><code>{escape(GRAPHS + pipeline)}</code></td>'
+                   f'<td>{escape(triples[pipeline])}</td></tr>' for pipeline in PIPELINES)
+    flock = ''.join(f'<li><a href="{escape(url.removesuffix(".git"))}/tree/{escape(commit)}">{escape(name)}</a> '
+                    f'<code>{escape(commit[:10])}</code></li>' for name, commit, url in sources)
+    return f'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MS-to-KG pipeline comparison, ENPKG toy dataset 0.2</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.5}}td,th{{padding:.2rem .6rem;text-align:left}}code{{font-size:.9em}}</style>
+</head>
+<body>
+<h1>MS-to-KG pipeline comparison</h1>
+<p>Each pipeline processed the same six raw acquisitions and sample metadata of <a href="{SOURCE}">ENPKG toy dataset 0.2</a>. Its annotations were mapped into the <a href="{REPOSITORY}/blob/main/schema/README.md">shared schema</a>, which names things with Wikidata and links them with SOSA. This page opens the trial of {date} in the <a href="{PLAYGROUND}">rete playground</a>, which queries the file in your browser.</p>
+<h2>Explore</h2>
+<ul>
+{chr(10).join(links)}
+</ul>
+<h2>Trial of {date}</h2>
+<table>
+<tr><th>Pipeline</th><th>Named graph</th><th>Triples</th></tr>
+{rows}
+</table>
+<p>ENPKG ran at <a href="https://github.com/enpkg/enpkg_full/tree/{escape(revision)}"><code>{escape(revision[:10])}</code></a>. Flock ran from these sources:</p>
+<ul>
+{flock}
+</ul>
+<p>The file <a href="{escape(file_url(date))}">{DATASET}/{date}.rete</a> was built with rete {RETE_VERSION} and is released under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. A pair of a taxon and a chemical means a pipeline proposed that chemical for a feature of a sample of that taxon. It does not establish that the chemical occurs. SIRIUS can choose a different top structure for a few features from one trial to the next, so counts shift slightly between trials.</p>
+<p>Native graphs are not published. To obtain them, <a href="{REPOSITORY}#run-from-scratch">run the comparison</a> with <code>make compare</code>.</p>
+</body>
+</html>
+'''
+
+
+def run_rete(directory, quads, description, target):
+    """Build a rete file from N-Quads and a Dataset Card with the pinned rete image."""
+    subprocess.run(['docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}', '-v', f'{directory}:/data', '-w', '/data',
+                    RETE, 'build', quads.name, '-o', target.name, '--card-file', description.name],
+                   check=True, timeout=1800)
+
+
+def build(run, site, rete=run_rete):
+    """Write a new trial file and the page for it. An existing trial file is never replaced."""
+    date = trial_date(run)
+    target = site / DATASET / f'{date}.rete'
+    if target.exists():
+        raise FileExistsError(f'{target} is published already. A trial file is never rebuilt under its name.')
+    quads = trial_quads(run)
+    html = page(run, date)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        quads.serialize(work / 'trial.nq', format='nquads')
+        (work / 'card.json').write_text(json.dumps(card(run, date), indent=2), encoding='utf-8')
+        rete(work, work / 'trial.nq', work / 'card.json', work / target.name)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(work / target.name, target)
+    (site / 'index.html').write_text(html, encoding='utf-8')
+    return target
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--run', type=Path, required=True, help='comparison run directory from make compare')
+    parser.add_argument('--site', type=Path, required=True, help='directory deployed to GitHub Pages')
+    arguments = parser.parse_args()
+    try:
+        print(build(arguments.run.resolve(), arguments.site.resolve()))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        parser.exit(1, f'Viewer build failed: {error}\n')
