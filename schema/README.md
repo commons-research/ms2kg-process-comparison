@@ -52,6 +52,23 @@ No graph states that a chemical is found in a taxon. A candidate annotation does
 
 Agreement between a candidate and a matched item is computed from their keys. Identical complete InChIKeys give `full-key`. A shared first block alone gives `connectivity-only`. Anything else stays `unverified`. An item may carry several keys when sources disagree, and the strongest agreement counts. No `owl:sameAs` is asserted.
 
+## Identifiers
+
+Every node is an IRI, and the shapes refuse blank nodes for observations, features, candidates and property values. An IRI is built from what identifies the thing in the native output, so the same evidence gets the same IRI in every trial. The benchmark's IRIs start with `https://github.com/commons-research/ms2kg-process-comparison#10018590/`, the Zenodo record of the input. Each part is percent-encoded.
+
+| Node | IRI after that prefix | Example |
+|---|---|---|
+| Sample | `sample/<sample ID>` | `sample/VGF151_E05` |
+| Acquisition | `acquisition/<raw file>` | `acquisition/VGF151_E05_pos.mzXML` |
+| Raw data file | `file/<raw file>` | `file/VGF151_E05_pos.mzXML` |
+| Feature | `feature/<pipeline>/<raw file>/<feature number>` | `feature/enpkg/VGF151_E05_pos.mzXML/440` |
+| Annotation | `<feature>/annotation/<method>/<annotation identifier>` | `…/440/annotation/sirius/structure_identifications.tsv%23440%2F1%2FDNVPQKQSNYMLRS` |
+| Candidate | `<annotation>/candidate` | |
+| Score or adduct | `<annotation>/<native field name>` | `…/annotation/sirius/…/CSI%3AFingerIDScore` |
+| Connectivity block | `inchikey-block/<block>`, shared by every candidate and Wikidata item with that block | `inchikey-block/DNVPQKQSNYMLRS` |
+
+The pipeline is part of a feature IRI because feature numbers belong to each workflow. Feature 440 of ENPKG and feature 440 of Flock are different signals.
+
 ## Maintain the contract
 
 Edit [`shapes-v3.ttl`](shapes-v3.ttl) when intentionally changing what a conforming graph may or must express. Exercise the constraint on a conforming and a violating example in [`test_shacl.py`](../test_shacl.py). Apply the same contract to both workflows.

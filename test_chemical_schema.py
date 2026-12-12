@@ -1,6 +1,6 @@
 import unittest
 
-from rdflib import Literal, Namespace, URIRef
+from rdflib import BNode, Literal, Namespace, URIRef
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SOSA, XSD
 
 from chemical_records import Candidate, Match
@@ -76,3 +76,20 @@ class ChemicalGraphTest(unittest.TestCase):
                          for observation in annotations(graph)}
         self.assertEqual(set(graph.predicate_objects(by_identifier['isdb'])), {(DIRECT.P233, Literal('CCO'))})
         self.assertEqual(set(graph.predicate_objects(by_identifier['sirius'])), {(SCHEMA.smiles, Literal('CCO'))})
+
+    def test_features_annotations_candidates_and_values_have_stable_iris(self):
+        candidates = [
+            Candidate(filename='VGF151_E05_pos.mzXML', feature='440', method='sirius', identifier='structure_identifications.tsv#440/1/DNVPQKQSNYMLRS',
+                      key='DNVPQKQSNYMLRS', rank='1', score='-46.731', adduct='[M + H]+', matches=(Match('Q103818563', 'DNVPQKQSNYMLRS', 'ENPKG structure metadata'),)),
+            Candidate(filename='VGF151_E05_pos.mzXML', feature='440', method='isdb', identifier='VGF151_E05_isdb_reweighted_flat_pos.tsv#440/1/DNVPQKQSNYMLRS',
+                      key='DNVPQKQSNYMLRS', rank='1', score='9.5'),
+        ]
+        graph = chemical_graph('enpkg', candidates)
+        self.assertFalse([node for triple in graph for node in triple if isinstance(node, BNode)])
+        self.assertEqual(set(graph), set(chemical_graph('enpkg', candidates[::-1])))
+        feature = URIRef('https://github.com/commons-research/ms2kg-process-comparison#10018590/feature/enpkg/VGF151_E05_pos.mzXML/440')
+        self.assertEqual(set(graph.objects(None, SOSA.hasFeatureOfInterest)), {feature})
+        block, = set(graph.objects(None, SCHEMA.identifier))
+        self.assertEqual(len(set(graph.subjects(SCHEMA.identifier, block))), 3)
+        flock = chemical_graph('flock', [Candidate(filename='VGF151_E05_pos.mzXML', feature='440', method='flock', identifier='3/1', rank='1')])
+        self.assertFalse(set(flock.subjects()) & set(graph.subjects()))

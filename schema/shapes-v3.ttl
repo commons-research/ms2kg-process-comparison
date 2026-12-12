@@ -29,6 +29,7 @@ shape:ObservationShape a sh:NodeShape ;
     sh:targetClass sosa:Observation ;
     sh:targetSubjectsOf sosa:observedProperty, sosa:hasFeatureOfInterest, sosa:usedProcedure, sosa:madeBySensor, sosa:hasResult ;
     sh:class sosa:Observation ;
+    sh:nodeKind sh:IRI ;
     sh:property [ sh:path sosa:observedProperty ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( wd:Q2360668 wd:Q500256 ) ] .
 
 shape:MaterialShape a sh:NodeShape ;
@@ -71,7 +72,7 @@ shape:RawFileShape a sh:NodeShape ;
 
 shape:FeatureShape a sh:NodeShape ;
     sh:targetSubjectsOf wdt:P144 ;
-    sh:nodeKind sh:BlankNodeOrIRI ;
+    sh:nodeKind sh:IRI ;
     sh:property [ sh:path dcterms:identifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:Literal ; sh:minLength 1 ] ;
     sh:property [ sh:path wdt:P144 ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:node shape:RawFileShape ] .
 
@@ -86,6 +87,7 @@ shape:AnnotationShape a sh:NodeShape ;
         [ sh:path sosa:hasResult ; sh:minCount 1 ; sh:maxCount 1 ; sh:node shape:CandidateShape ] .
 
 shape:CandidateShape a sh:NodeShape ;
+    sh:nodeKind sh:IRI ;
     sh:property [ sh:path wdt:P233 ; sh:datatype xsd:string ; sh:maxCount 1 ],
         [ sh:path schema:smiles ; sh:datatype xsd:string ; sh:maxCount 1 ],
         [ sh:path wdt:P234 ; sh:datatype xsd:string ; sh:maxCount 1 ],
@@ -117,5 +119,6 @@ shape:ConnectivityKey a sh:NodeShape ;
 # Native annotation scores, adducts and connectivity keys use schema:PropertyValue.
 shape:NamedPropertyValue a sh:NodeShape ;
     sh:targetClass schema:PropertyValue ;
+    sh:nodeKind sh:IRI ;
     sh:property [ sh:path schema:propertyID ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ],
         [ sh:path schema:value ; sh:minCount 1 ; sh:maxCount 1 ; sh:or ( [ sh:datatype xsd:decimal ] [ sh:datatype xsd:string ] ) ] .

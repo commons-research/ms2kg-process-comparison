@@ -4,13 +4,13 @@ import re
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
-from rdflib import BNode, Graph, Literal, Namespace, RDF, RDFS, URIRef
+from rdflib import Graph, Literal, Namespace, RDF, RDFS, URIRef
 from rdflib.namespace import DCTERMS, SDO, SOSA, XSD
 
 from benchmark_input import INPUT_DIGESTS
 from flock.chemicals import read_candidates as read_flock
 from legacy_enpkg.chemicals import read_candidates as read_enpkg
-from shared_terms import FILES, WIKIDATA
+from shared_terms import DATA, FILES, WIKIDATA
 
 
 SIO = Namespace('http://semanticscience.org/resource/')
@@ -21,6 +21,8 @@ SIRIUS = Namespace('https://v6.docs.sirius-ms.io/methods-background/#')
 SPECTRAL_MODES = Namespace('https://github.com/sirius-ms/sirius/blob/v6.5.4/sirius-sdk/sirius-sdk.openapi/docs/SpectralMatchType.md#')
 ENPKG = URIRef('https://github.com/enpkg/enpkg_full')
 HOCOFAISAN = URIRef('https://github.com/oolonek/hocofaisan')
+FEATURES = Namespace(DATA + 'feature/')
+CONNECTIVITY_BLOCKS = Namespace(DATA + 'inchikey-block/')
 METHODS = {
     'sirius': (SIRIUS.CSIFingerID, WIKIDATA.Q124358188, 'CSI:FingerIDScore', 'adduct', SDO.smiles),
     'sirius-denovo': (SIRIUS.MSNovelist, WIKIDATA.Q124358188, 'CSI:FingerIDScore', 'adduct', SDO.smiles),
@@ -33,8 +35,11 @@ METHODS = {
 }
 
 
-def _add_property_value(graph, subject, predicate, field, value):
-    node = BNode()
+def _segment(text):
+    return quote(text, safe='')
+
+
+def _add_property_value(graph, subject, predicate, node, field, value):
     graph.add((subject, predicate, node))
     graph.add((node, RDF.type, SDO.PropertyValue))
     graph.add((node, SDO.propertyID, field))
@@ -48,7 +53,7 @@ def add_key(graph, subject, key):
         if len(key) == 27:
             graph.add((subject, DIRECT.P235, Literal(key)))
         else:
-            _add_property_value(graph, subject, SDO.identifier, CONNECTIVITY_SCHEME, Literal(key))
+            _add_property_value(graph, subject, SDO.identifier, CONNECTIVITY_BLOCKS[key], CONNECTIVITY_SCHEME, Literal(key))
 
 
 def _decimal(field, value):
@@ -78,10 +83,11 @@ def chemical_graph(pipeline, candidates):
         if feature_key not in features:
             if f'msdata/raw/{candidate.filename}' not in INPUT_DIGESTS:
                 raise ValueError(f'{pipeline}: unknown raw file {candidate.filename!r}')
-            feature = features[feature_key] = BNode()
+            feature = features[feature_key] = FEATURES[f'{pipeline}/{_segment(candidate.filename)}/{_segment(candidate.feature)}']
             graph.add((feature, DCTERMS.identifier, Literal(candidate.feature)))
             graph.add((feature, DIRECT.P144, FILES[quote(candidate.filename, safe='')]))
-        observation, result = BNode(), BNode()
+        observation = URIRef(f'{features[feature_key]}/annotation/{_segment(candidate.method)}/{_segment(candidate.identifier)}')
+        result = URIRef(f'{observation}/candidate')
         procedure, software, score_field, adduct_field, smiles = METHODS[candidate.method]
         graph.add((observation, RDF.type, SOSA.Observation))
         graph.add((observation, SOSA.hasFeatureOfInterest, features[feature_key]))
@@ -93,9 +99,11 @@ def chemical_graph(pipeline, candidates):
         if candidate.rank != '':
             graph.add((observation, DIRECT.P1352, _decimal('rank', candidate.rank)))
         if candidate.score != '':
-            _add_property_value(graph, observation, SIO.SIO_000008, Literal(score_field), _decimal(score_field, candidate.score))
+            _add_property_value(graph, observation, SIO.SIO_000008, URIRef(f'{observation}/{_segment(score_field)}'),
+                                Literal(score_field), _decimal(score_field, candidate.score))
         if candidate.adduct:
-            _add_property_value(graph, observation, SIO.SIO_000008, Literal(adduct_field), Literal(candidate.adduct))
+            _add_property_value(graph, observation, SIO.SIO_000008, URIRef(f'{observation}/{_segment(adduct_field)}'),
+                                Literal(adduct_field), Literal(candidate.adduct))
         for subject, predicate, text in [
             (observation, DCTERMS.source, candidate.evidence),
             (result, DIRECT.P234, candidate.inchi),

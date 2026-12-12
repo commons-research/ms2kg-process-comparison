@@ -64,6 +64,14 @@ class SharedProfileTest(unittest.TestCase):
             with self.subTest(line=change.__code__.co_firstlineno), self.assertRaisesRegex(ValueError, 'Constraint Violation'):
                 validate_graph(graph, self.shapes)
 
+    def test_features_annotations_candidates_and_values_must_be_iris(self):
+        valued = TRIAL + ':call <http://semanticscience.org/resource/SIO_000008> :score .\n' \
+                         ':score a <https://schema.org/PropertyValue> ; <https://schema.org/propertyID> "score" ; <https://schema.org/value> 0.5 .\n'
+        validate_graph(Graph().parse(data=valued, format='turtle'), self.shapes)
+        for name in (':feature', ':call', ':candidate', ':score'):
+            with self.subTest(node=name), self.assertRaisesRegex(ValueError, 'Constraint Violation'):
+                validate_graph(Graph().parse(data=valued.replace(name, '_:' + name[1:]), format='turtle'), self.shapes)
+
     def test_an_unrelated_graph_does_not_pass_without_a_target(self):
         graph = Graph().add((EXAMPLE.note, RDFS.seeAlso, URIRef('urn:other:note')))
         with self.assertRaisesRegex(ValueError, 'The trial must contain at least one mass spectrometry acquisition'):
