@@ -41,9 +41,13 @@ def query(name):
     return (DIRECTORY / f'{name}.rq').read_text(encoding='utf-8')
 
 
-def trial_date(run):
-    finished = (run / 'comparison.tsv').stat().st_mtime
-    return datetime.fromtimestamp(finished, timezone.utc).date().isoformat()
+def trial_finished(run):
+    return datetime.fromtimestamp((run / 'comparison.tsv').stat().st_mtime, timezone.utc)
+
+
+def file_name(finished):
+    """Name a trial file after the minute its comparison finished, so trials of one day stay apart."""
+    return finished.strftime('%Y-%m-%dT%H%MZ') + '.rete'
 
 
 def trial_quads(run):
@@ -55,39 +59,40 @@ def trial_quads(run):
     return quads
 
 
-def file_url(date):
-    return f'{PAGES}/{DATASET}/{date}.rete'
+def file_url(finished):
+    return f'{PAGES}/{DATASET}/{file_name(finished)}'
 
 
-def card(run, date):
+def card(run, finished):
     """Describe the trial file in the Dataset Card that rete embeds in it."""
     return {
-        'title': f'MS-to-KG pipelines on ENPKG toy dataset 0.2, trial of {date}',
+        'title': f'MS-to-KG pipelines on ENPKG toy dataset 0.2, trial of {finished:%Y-%m-%d %H:%M} UTC',
         'description': f'Reconciled graphs of {", ".join(PIPELINES)} under the shared schema, one named graph per pipeline, '
                        f'below {GRAPHS}.',
         'license': 'CC0-1.0',
         'source': REPOSITORY,
-        'created': date,
+        'created': finished.date().isoformat(),
         'example_queries': [query(name) for name, _, _ in QUERIES],
     }
 
 
-def playground_link(date, text=None):
-    fragment = {'url': file_url(date), 'mode': 'sparql'}
+def playground_link(finished, text=None):
+    fragment = {'url': file_url(finished), 'mode': 'sparql'}
     if text is not None:
         fragment['q'] = text
     return f'{PLAYGROUND}#{urlencode(fragment)}'
 
 
-def page(run, date):
+def page(run, finished):
     """Write the page that describes a trial and opens its file with each starter query."""
+    date = f'{finished:%Y-%m-%d %H:%M} UTC'
     revision = json.loads((run / 'enpkg' / 'enpkg-provenance.json').read_text(encoding='utf-8'))['revision']
     sources = [line.split() for line in (run / 'flock' / 'flock' / 'sources.lock').read_text(encoding='utf-8').splitlines() if line.strip()]
     with (run / 'comparison.tsv').open(encoding='utf-8', newline='') as stream:
         triples = {row['pipeline']: row['reconciled_distinct_triples'] for row in csv.DictReader(stream, delimiter='\t')}
-    links = [f'<li><a href="{escape(playground_link(date, query(name)))}">{escape(title)}</a>. {escape(summary)}</li>'
+    links = [f'<li><a href="{escape(playground_link(finished, query(name)))}">{escape(title)}</a>. {escape(summary)}</li>'
              for name, title, summary in QUERIES]
-    links.append(f'<li><a href="{escape(playground_link(date))}">Your own SPARQL</a>. '
+    links.append(f'<li><a href="{escape(playground_link(finished))}">Your own SPARQL</a>. '
                  'Name a pipeline with <code>GRAPH &lt;…/graph/enpkg&gt;</code> or compare them with <code>GRAPH ?pipeline</code>.</li>')
     rows = ''.join(f'<tr><td>{escape(pipeline)}</td><td><code>{escape(GRAPHS + pipeline)}</code></td>'
                    f'<td>{escape(triples[pipeline])}</td></tr>' for pipeline in PIPELINES)
@@ -117,7 +122,7 @@ def page(run, date):
 <ul>
 {flock}
 </ul>
-<p>The file <a href="{escape(file_url(date))}">{DATASET}/{date}.rete</a> was built with rete {RETE_VERSION} and is released under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. A pair of a taxon and a chemical means a pipeline proposed that chemical for a feature of a sample of that taxon. It does not establish that the chemical occurs. SIRIUS can choose a different top structure for a few features from one trial to the next, so counts shift slightly between trials.</p>
+<p>The file <a href="{escape(file_url(finished))}">{DATASET}/{file_name(finished)}</a> was built with rete {RETE_VERSION} and is released under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. A pair of a taxon and a chemical means a pipeline proposed that chemical for a feature of a sample of that taxon. It does not establish that the chemical occurs. SIRIUS can choose a different top structure for a few features from one trial to the next, so counts shift slightly between trials.</p>
 <p>Native graphs are not published. To obtain them, <a href="{REPOSITORY}#run-from-scratch">run the comparison</a> with <code>make compare</code>.</p>
 </body>
 </html>
@@ -133,16 +138,16 @@ def run_rete(directory, quads, description, target):
 
 def build(run, site, rete=run_rete):
     """Write a new trial file and the page for it. An existing trial file is never replaced."""
-    date = trial_date(run)
-    target = site / DATASET / f'{date}.rete'
+    finished = trial_finished(run)
+    target = site / DATASET / file_name(finished)
     if target.exists():
         raise FileExistsError(f'{target} is published already. A trial file is never rebuilt under its name.')
     quads = trial_quads(run)
-    html = page(run, date)
+    html = page(run, finished)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         quads.serialize(work / 'trial.nq', format='nquads')
-        (work / 'card.json').write_text(json.dumps(card(run, date), indent=2), encoding='utf-8')
+        (work / 'card.json').write_text(json.dumps(card(run, finished), indent=2), encoding='utf-8')
         rete(work, work / 'trial.nq', work / 'card.json', work / target.name)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(work / target.name, target)

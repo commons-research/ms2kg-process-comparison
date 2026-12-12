@@ -16,7 +16,8 @@ from viewer.build import GRAPHS, PAGES, PLAYGROUND, QUERIES, build, card, page, 
 
 
 WIKIDATA = 'http://www.wikidata.org/entity/'
-TRIAL_DATE = '2026-12-12'
+TRIAL_FINISHED = datetime(2026, 12, 12, 21, 7, tzinfo=timezone.utc)
+TRIAL_FILE = '2026-12-12T2107Z.rete'
 REVISION = '61986cdc8be7fcc6a20489db1a34c55b0357096e'
 
 
@@ -33,7 +34,7 @@ def comparison_run(directory, pipelines=('enpkg', 'flock')):
         'hocofaisan 1d779f55165b1b227e16ebe126ec2675c47203c8 https://github.com/oolonek/hocofaisan.git\n', encoding='utf-8')
     comparison = run / 'comparison.tsv'
     comparison.write_text('pipeline\treconciled_distinct_triples\nenpkg\t40\nflock\t40\n', encoding='utf-8')
-    finished = datetime(2026, 12, 12, 21, 7, tzinfo=timezone.utc).timestamp()
+    finished = TRIAL_FINISHED.timestamp()
     os.utime(comparison, (finished, finished))
     return run
 
@@ -99,7 +100,7 @@ class ViewerBuildTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             run = comparison_run(directory)
             site = Path(directory) / 'site'
-            existing = site / 'toy-0.2' / f'{TRIAL_DATE}.rete'
+            existing = site / 'toy-0.2' / TRIAL_FILE
             existing.parent.mkdir(parents=True)
             existing.write_bytes(b'published')
 
@@ -111,23 +112,38 @@ class ViewerBuildTest(unittest.TestCase):
             self.assertEqual(existing.read_bytes(), b'published')
             self.assertFalse((site / 'index.html').exists())
 
+    def test_a_second_trial_on_the_same_day_gets_its_own_file_and_the_page(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = comparison_run(directory)
+            site = Path(directory) / 'site'
+            earlier = site / 'toy-0.2' / '2026-12-12T0905Z.rete'
+            earlier.parent.mkdir(parents=True)
+            earlier.write_bytes(b'earlier trial')
+
+            def rete(directory, quads, description, target):
+                target.write_bytes(b'later trial')
+
+            self.assertEqual(build(run, site, rete), site / 'toy-0.2' / TRIAL_FILE)
+            self.assertEqual(earlier.read_bytes(), b'earlier trial')
+            self.assertIn(f'{PAGES}/toy-0.2/{TRIAL_FILE}', (site / 'index.html').read_text(encoding='utf-8'))
+
     def test_card_carries_the_licence_and_every_starter_query(self):
         with tempfile.TemporaryDirectory() as directory:
-            description = card(comparison_run(directory), TRIAL_DATE)
+            description = card(comparison_run(directory), TRIAL_FINISHED)
         self.assertEqual(description['license'], 'CC0-1.0')
-        self.assertEqual(description['created'], TRIAL_DATE)
+        self.assertEqual(description['created'], '2026-12-12')
         self.assertEqual(description['example_queries'], [query(name) for name, _, _ in QUERIES])
 
     def test_page_links_open_the_trial_file_with_each_starter_query(self):
         with tempfile.TemporaryDirectory() as directory:
-            html = page(comparison_run(directory), TRIAL_DATE)
+            html = page(comparison_run(directory), TRIAL_FINISHED)
         parser = Links()
         parser.feed(html)
         opened = []
         for link in parser.links:
             if link.startswith(PLAYGROUND + '#'):
                 fragment = parse_qs(urlsplit(link).fragment)
-                self.assertEqual(fragment['url'], [f'{PAGES}/toy-0.2/{TRIAL_DATE}.rete'])
+                self.assertEqual(fragment['url'], [f'{PAGES}/toy-0.2/{TRIAL_FILE}'])
                 self.assertEqual(fragment['mode'], ['sparql'])
                 opened.append(fragment.get('q', [None])[0])
         self.assertEqual(opened, [query(name) for name, _, _ in QUERIES] + [None])
