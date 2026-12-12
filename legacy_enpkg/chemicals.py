@@ -59,9 +59,18 @@ def _candidate(path, number, filename, feature, method, key, references, evidenc
         raise ValueError(f'Invalid native feature ID {feature!r} at {path} data row {number}')
     if key and not re.fullmatch('[A-Z]{14}', key):
         raise ValueError(f'Invalid connectivity key {key!r} at {path} data row {number}')
-    identifier = f'{path.name}#{number}'
+    identifier = '/'.join(filter(None, (f"{path.name}#{feature}", properties['rank'], key)))
     return Candidate(filename=filename, feature=feature, method=method, identifier=identifier,
                      key=key, matches=tuple(references.get(key, ())), evidence=evidence, **properties)
+
+
+def _distinct(path, candidates):
+    rows = {}
+    for number, candidate in enumerate(candidates, 1):
+        if candidate.identifier in rows:
+            raise ValueError(f'Data rows {rows[candidate.identifier]} and {number} of {path} report the same candidate {candidate.identifier!r}')
+        rows[candidate.identifier] = number
+        yield candidate
 
 
 def _sirius(path, filename, references, method):
@@ -113,11 +122,13 @@ def read_candidates(trial: Path):
         claimed.add(filename)
         positive = directory / 'pos'
         workspace = positive / f'{sample}_WORKSPACE_SIRIUS'
-        yield from _sirius(workspace / 'structure_identifications.tsv', filename, references, 'sirius')
+        reports = [(workspace / 'structure_identifications.tsv', 'sirius', _sirius)]
         for name, method, reader in [('denovo_structure_identifications.tsv', 'sirius-denovo', _sirius),
                                      ('spectral_matches.tsv', 'sirius-spectral', _spectral),
                                      ('spectral_matches_analog.tsv', 'sirius-analog', _spectral)]:
-            path = workspace / name
-            if path.exists():
-                yield from reader(path, filename, references, method)
-        yield from _isdb(positive / 'isdb' / f'{sample}_isdb_reweighted_flat_pos.tsv', filename, references)
+            if (workspace / name).exists():
+                reports.append((workspace / name, method, reader))
+        for path, method, reader in reports:
+            yield from _distinct(path, reader(path, filename, references, method))
+        isdb = positive / 'isdb' / f'{sample}_isdb_reweighted_flat_pos.tsv'
+        yield from _distinct(isdb, _isdb(isdb, filename, references))

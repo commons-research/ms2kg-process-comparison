@@ -40,7 +40,7 @@ Acquisitions and annotations are both `sosa:Observation`. Their `sosa:observedPr
 | Rank of the candidate | [`wdt:P1352`](https://www.wikidata.org/wiki/Property:P1352) ranking | Wikidata |
 | Score and adduct as reported | `sio:SIO_000008` to a `schema:PropertyValue` holding the native field name and value | SIO, schema.org. Wikidata has no property for either. |
 | Candidate structure | `sosa:hasResult` | SOSA |
-| Annotation identifier, and the library evidence identifier where the tool reports one | `dcterms:identifier`, `dcterms:source` on the annotation | Dublin Core |
+| Annotation identifier, and the library evidence identifier where the tool reports one | `dcterms:identifier`, `dcterms:source` on the annotation. An ENPKG identifier names the report, feature, rank and connectivity block, as in `structure_identifications.tsv#440/1/DNVPQKQSNYMLRS`, so it does not depend on row order. | Dublin Core |
 | InChI, full InChIKey and formula of the candidate | `wdt:P234`, `wdt:P235`, `wdt:P274` | Wikidata |
 | SMILES documented as two-dimensional | [`wdt:P233`](https://www.wikidata.org/wiki/Property:P233), the string as reported | Wikidata. Today only the ISDB column `structure_smiles_2D`. |
 | SMILES of undocumented flavour | `schema:smiles` | schema.org |

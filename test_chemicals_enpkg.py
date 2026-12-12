@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from rdflib import Literal, Namespace, RDF, URIRef
+from rdflib.compare import isomorphic
 from rdflib.namespace import DCTERMS, RDFS, SOSA, XSD
 
 from chemical_schema import export_chemicals, inventory
@@ -62,10 +63,10 @@ class EnpkgChemicalTest(unittest.TestCase):
             self.assertEqual(len(features), 1)
             self.assertEqual(len({graph.value(observation, SOSA.usedProcedure, any=False) for observation in observations}), 2)
             expected = {
-                'structure_identifications.tsv#1': ('1.0', 'CSI:FingerIDScore', '-17.1', '[M + H]+'),
-                'structure_identifications.tsv#2': ('2.0', 'CSI:FingerIDScore', '-25.6', '[M + H]+'),
-                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#1': ('1.0', 'final_score', '9.5', 'pos_1_1proton'),
-                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#2': ('1.0', 'final_score', '9.5', ''),
+                'structure_identifications.tsv#1/1/JVTAAEKCZFNVCJ': ('1.0', 'CSI:FingerIDScore', '-17.1', '[M + H]+'),
+                'structure_identifications.tsv#1/2': ('2.0', 'CSI:FingerIDScore', '-25.6', '[M + H]+'),
+                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#1/1/JVTAAEKCZFNVCJ': ('1.0', 'final_score', '9.5', 'pos_1_1proton'),
+                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#1/1/LFQSCWFLJHTTHZ': ('1.0', 'final_score', '9.5', ''),
             }
             for observation in observations:
                 identifier = str(graph.value(observation, DCTERMS.identifier, any=False))
@@ -99,6 +100,18 @@ class EnpkgChemicalTest(unittest.TestCase):
             for predicate, smiles in [(SCHEMA.smiles, 'CCOCC'), (WDT.P233, 'CCO')]:
                 unresolved, = set(graph.subjects(predicate, Literal(smiles))) & results
                 self.assertFalse(list(graph.objects(unresolved, RDFS.seeAlso)))
+
+    def test_reordered_report_rows_give_the_same_graph(self):
+        graphs = []
+        for order in (lambda rows: rows, lambda rows: rows[::-1]):
+            with tempfile.TemporaryDirectory() as directory:
+                trial = Path(directory)
+                sirius, isdb, _ = chemical_trial(trial)
+                for table in (sirius, isdb):
+                    header, *rows = table.read_text(encoding='utf-8').splitlines(keepends=True)
+                    table.write_text(header + ''.join(order(rows)), encoding='utf-8')
+                graphs.append(export_chemicals('enpkg', trial))
+        self.assertTrue(isomorphic(*graphs))
 
     def test_without_native_reference_database_all_candidates_remain_unresolved(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -144,7 +157,7 @@ class EnpkgChemicalTest(unittest.TestCase):
             self.assertEqual(len(set(graph.subjects(WDT.P233, Literal('CCO')))), 1)
 
     def test_invalid_native_evidence_rejects_the_export(self):
-        for problem in ['missing table', 'wrong header', 'missing feature']:
+        for problem in ['missing table', 'wrong header', 'missing feature', 'repeated candidate']:
             with self.subTest(problem=problem), tempfile.TemporaryDirectory() as directory:
                 trial = Path(directory)
                 sirius, isdb, _ = chemical_trial(trial)
@@ -152,6 +165,9 @@ class EnpkgChemicalTest(unittest.TestCase):
                     sirius.unlink()
                 elif problem == 'wrong header':
                     write_table(isdb, ['feature_id', 'rank_final'], [['1', '1']])
+                elif problem == 'repeated candidate':
+                    write_table(isdb, ISDB_HEADER, [['1', '4', '1', '9.5', 'ISDB', 'LFQSCWFLJHTTHZ', 'CCO', '', 'C2H6O'],
+                                                    ['2', '4', '1', '9.0', 'MS1_match', 'LFQSCWFLJHTTHZ', 'CCO', 'pos_1_1proton', 'C2H6O']])
                 else:
                     write_table(isdb, ISDB_HEADER, [['4', '', '1', '9.5', 'ISDB', '', 'CCO', '', 'C2H6O']])
                 with self.assertRaises((FileNotFoundError, ValueError)):
