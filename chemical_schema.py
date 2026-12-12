@@ -26,7 +26,7 @@ METHODS = {
     'sirius-denovo': (SIRIUS.MSNovelist, WIKIDATA.Q124358188, 'CSI:FingerIDScore', 'adduct', SDO.smiles),
     'sirius-spectral': (SPECTRAL_MODES.L8, WIKIDATA.Q124358188, 'similarity', 'referenceAdduct', SDO.smiles),
     'sirius-analog': (SPECTRAL_MODES.L10, WIKIDATA.Q124358188, 'similarity', 'referenceAdduct', SDO.smiles),
-    'isdb': (URIRef(f'{ENPKG}/blob/30703fa6ea4be84f537cf01f967bfa7d04b3330a/03_enpkg_mn_isdb_isdb_taxo/README.md'),
+    'isdb': (URIRef(f'{ENPKG}/blob/61986cdc8be7fcc6a20489db1a34c55b0357096e/03_enpkg_mn_isdb_isdb_taxo/README.md'),
              ENPKG, 'final_score', 'adduct', DIRECT.P233),
     'flock': (URIRef(f'{HOCOFAISAN}/blob/1d779f55165b1b227e16ebe126ec2675c47203c8/TECHNICAL.md#reference-preparation-and-annotation'),
               HOCOFAISAN, 'combined_score', 'ADDUCT', SDO.smiles),

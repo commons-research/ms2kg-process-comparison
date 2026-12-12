@@ -15,9 +15,7 @@ import yaml
 from packaging.requirements import Requirement
 
 
-REVISION = "30703fa6ea4be84f537cf01f967bfa7d04b3330a"
-TAXONOMY = "02_enpkg_taxo_enhancer/src/taxo_info_fetcher.py"
-LOCAL_TAXONOMY_SHA256 = "deb7eca47dbeeba193578bae0c59b797f5042e84679de57e33994b8c8c41a8a5"
+REVISION = "61986cdc8be7fcc6a20489db1a34c55b0357096e"
 ISDB = Path("03_enpkg_mn_isdb_isdb_taxo")
 REFERENCES = {
     "db_metadata/230106_frozen_metadata.csv.gz": "a206b62537733a3e8345598aacec7e8059ab777219d4b867003d49e692a65945",
@@ -34,18 +32,11 @@ def checkout(installed, trial):
     if git(installed, "rev-parse", "HEAD").decode().strip() != REVISION:
         raise SystemExit(f"Expected ENPKG at {REVISION} in {installed}")
     changes = git(installed, "diff", "--no-renames", "--name-only", REVISION, "--").decode().splitlines()
-    if changes != [TAXONOMY]:
-        raise SystemExit(f"Expected only the documented {TAXONOMY} patch in {installed}, found {changes}")
+    if changes:
+        raise SystemExit(f"Expected an unmodified ENPKG checkout in {installed}, found changes to {changes}")
     trial.mkdir()
     git(trial, "clone", "--no-hardlinks", "--no-checkout", "--", str(installed), ".")
     git(trial, "checkout", "--detach", REVISION)
-    modified = (installed / TAXONOMY).read_bytes()
-    if hashlib.sha256(modified).hexdigest() != LOCAL_TAXONOMY_SHA256:
-        raise SystemExit(f"Unrecognized installed modification to {TAXONOMY}")
-    (trial / TAXONOMY).write_bytes(modified)
-    patch = trial.parent / "installed-taxonomy.patch"
-    patch.write_bytes(git(trial, "diff", "--no-ext-diff", "--no-textconv", "--binary", REVISION, "--", TAXONOMY))
-    return {"kind": "installed local modification", "path": TAXONOMY, "sha256": LOCAL_TAXONOMY_SHA256, "diff": patch.name}
 
 
 def stage_references(installed, trial):
@@ -99,7 +90,7 @@ def main():
     if not sirius.is_absolute() or not sirius.is_file() or not os.access(sirius, os.X_OK):
         raise SystemExit("Set PATH_TO_SIRIUS to the absolute path of the SIRIUS 6 executable")
     trial = work / "enpkg"
-    taxonomy = checkout(installed, trial)
+    checkout(installed, trial)
     with (trial / "pyproject.toml").open("rb") as manifest:
         dependencies = tomllib.load(manifest)["project"]["dependencies"]
     for specification in dependencies:
@@ -108,7 +99,7 @@ def main():
             raise SystemExit(f"ENPKG virtual environment does not satisfy {requirement}. Run uv sync --frozen in {installed}.")
     stage_references(installed, trial)
     configure(root, trial, sirius.resolve(strict=True))
-    provenance = {"revision": REVISION, "taxonomy": taxonomy, "source_settings": "params/user.yml", "references_sha256": REFERENCES, "acquisition_method_sha256": METHOD_SHA256, "sirius": str(sirius), "venv": str(installed / ".venv")}
+    provenance = {"revision": REVISION, "source_settings": "params/user.yml", "references_sha256": REFERENCES, "acquisition_method_sha256": METHOD_SHA256, "sirius": str(sirius), "venv": str(installed / ".venv")}
     (work / "enpkg-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     print(json.dumps(provenance), flush=True)
 

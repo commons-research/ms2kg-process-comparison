@@ -11,19 +11,18 @@ Run this from the comparison repository root after provisioning both workflows. 
 - **Input.** Six canonical raw spectra and the sample metadata table from [ENPKG toy release 0.2](https://doi.org/10.5281/zenodo.10018590). The LC acquisition method from the release and the checked-in [MZmine batch](toy-unaligned.mzbatch) describe acquisition and processing. No feature tables, spectral exports or annotations from an earlier analysis enter the trial.
 - **Preprocessing.** MZmine runs separately for each spectrum. ENPKG receives the GNPS spectra, quantification CSV and SIRIUS spectra. The upstream `params/user.yml` selects positive polarity. The input has one biological sample, one QC and one blank. Upstream SIRIUS selects the biological sample only. This distinction matters when interpreting coverage and comparing triple counts with Flock.
 - **Downstream.** The timed job runs the external ENPKG stages for sample organization, MassIVE identifiers, taxonomy, adduct generation, molecular networking and ISDB, SIRIUS and CANOPUS, chemical enrichment, MEMO and graph building. Acquisition of the toy ZIP and reference libraries takes place outside the timer. Live annotation and enrichment calls remain inside it.
-- **Results.** Inside `runs/run-*/enpkg/`, the native graphs are in `enpkg/data/output/standalone_graphs/`. The runner writes `reconciled.ttl` in the trial directory and validates it against the common [shapes](../schema/shapes-v2.ttl) outside the timer. The run's `comparison.tsv` reports raw-to-native wall time, peak resident memory and distinct triple counts for each representation.
+- **Results.** Inside `runs/run-*/enpkg/`, the native graphs are in `enpkg/data/output/standalone_graphs/`. The runner writes `reconciled.ttl` in the trial directory and validates it against the common [shapes](../schema/shapes-v3.ttl) outside the timer. The run's `comparison.tsv` reports raw-to-native wall time, peak resident memory and distinct triple counts for each representation.
 
 ## One-time setup
 
-Install [MZmine 4.11.0 and configure its license](MZMINE.md). Install [ENPKG at the fixed revision](https://github.com/enpkg/enpkg_full/tree/30703fa6ea4be84f537cf01f967bfa7d04b3330a) with its locked Python environment. From the comparison repository root, use the commands below for a fresh installation. Set `ENPKG_ROOT` to an absolute path to install elsewhere.
+Install [MZmine 4.11.0 and configure its license](MZMINE.md). Install [ENPKG at the fixed revision](https://github.com/enpkg/enpkg_full/tree/61986cdc8be7fcc6a20489db1a34c55b0357096e) with its locked Python environment. From the comparison repository root, use the commands below for a fresh installation. Set `ENPKG_ROOT` to an absolute path to install elsewhere.
 
 ```bash
 (
   set -eu
   installed=${ENPKG_ROOT:-legacy_enpkg/upstream-fixed}
   git clone https://github.com/enpkg/enpkg_full.git "$installed"
-  git -C "$installed" checkout --detach 30703fa6ea4be84f537cf01f967bfa7d04b3330a
-  git -C "$installed" apply "$PWD/legacy_enpkg/patches/taxonomy.patch"
+  git -C "$installed" checkout --detach 61986cdc8be7fcc6a20489db1a34c55b0357096e
   cd "$installed"
   uv sync --frozen --python 3.11
 )
@@ -41,6 +40,6 @@ Stage the two reference files outside the timer in the external checkout. The li
 )
 ```
 
-Install SIRIUS 6.5.4 at `sirius-install/sirius/bin/sirius` inside the external checkout or set `PATH_TO_SIRIUS` to its absolute executable path. Configure `SIRIUS_USERNAME` and `SIRIUS_PASSWORD` for an authorized account following the [upstream instructions](https://github.com/enpkg/enpkg_full/blob/30703fa6ea4be84f537cf01f967bfa7d04b3330a/README.md#-install-sirius-locally). Keep the external checkout's `.env` and the trial's `sirius.log` private. The comparison repository's `.env` is for MZmine.
+Install SIRIUS 6.5.4 at `sirius-install/sirius/bin/sirius` inside the external checkout or set `PATH_TO_SIRIUS` to its absolute executable path. Configure `SIRIUS_USERNAME` and `SIRIUS_PASSWORD` for an authorized account following the [upstream instructions](https://github.com/enpkg/enpkg_full/blob/61986cdc8be7fcc6a20489db1a34c55b0357096e/README.md#-install-sirius-locally). Keep the external checkout's `.env` and the trial's `sirius.log` private. The comparison repository's `.env` is for MZmine.
 
-The [taxonomy patch](patches/taxonomy.patch) pins the workstation's Wikidata query, request headers, timeout and HTTP error handling. Its SHA-256 is `748d5c70980623b6e95eb5418037e54c5c449f220822bb6bb9db60b954b86894`. Preparation checks the revision and patched source digest, rejects other tracked changes, and records the diff in `installed-taxonomy.patch` alongside `enpkg-provenance.json` in the fresh ENPKG trial directory. SIRIUS and live enrichment responses depend on service access and state at run time.
+Preparation checks the revision, rejects any tracked change in the installed checkout, and records `enpkg-provenance.json` in the fresh ENPKG trial directory. SIRIUS and live enrichment responses depend on service access and state at run time.
