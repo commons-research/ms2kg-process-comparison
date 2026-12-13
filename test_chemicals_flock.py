@@ -38,11 +38,8 @@ def sirius_fixture(trial):
     order = {'5': [{'row': 1, 'structurePerIdRank': 2, 'combined_score': 8.0}, {'row': 0, 'structurePerIdRank': 1, 'combined_score': 0.5}],
              '7': [{'row': 0, 'structurePerIdRank': 1, 'combined_score': 0.0}], '9': []}
     (folder / 'lotus_ranked.json').write_text(json.dumps({'features': features, 'lotus_order': order}), encoding='utf-8')
-    (trial / 'flock/wikidata').mkdir()
     with sqlite3.connect(trial / 'flock/wikidata/chemicals.sqlite') as snapshot:
         snapshot.executescript('''
-            CREATE TABLE wikidata_chemical_index (inchikey TEXT NOT NULL, wikidata_qid TEXT NOT NULL, name TEXT,
-                PRIMARY KEY(inchikey, wikidata_qid)) WITHOUT ROWID;
             INSERT INTO wikidata_chemical_index VALUES ('AAAAAAAAAAAAAA-UHFFFAOYSA-N', 'Q201', 'first item'),
                 ('BBBBBBBBBBBBBB-UHFFFAOYSA-N', 'Q202', 'second item'), ('BBBBBBBBBBBBBB-REOHCLBHSA-N', 'Q203', 'second isomer'),
                 ('BBBBBBBBBBBBBC-UHFFFAOYSA-N', 'Q204', 'neighbour');
@@ -87,10 +84,19 @@ def flock_fixture(trial):
             INSERT INTO chemical_pubchem_ids VALUES ('MTCFGRXMJLQNBG-UHFFFAOYSA-N', 'Q101', '20001'),
                 ('MTCFGRXMJLQNBG-UHFFFAOYSA-N', 'Q101', '20002');
         ''')
+    (trial / 'flock/wikidata').mkdir()
+    with sqlite3.connect(trial / 'flock/wikidata/chemicals.sqlite') as snapshot:
+        snapshot.executescript('''
+            CREATE TABLE wikidata_chemical_index (inchikey TEXT NOT NULL, wikidata_qid TEXT NOT NULL, name TEXT,
+                PRIMARY KEY(inchikey, wikidata_qid)) WITHOUT ROWID;
+            INSERT INTO wikidata_chemical_index VALUES ('MTCFGRXMJLQNBG-UHFFFAOYSA-N', 'Q101', 'Index label one'),
+                ('MTCFGRXMJLQNBG-REOHCLBHSA-N', 'Q103', 'L-serine'), ('MTCFGRXMJLQNBG-MDZDMXLPSA-N', 'Q105', 'D-serine'),
+                ('QNAYBMKLOCPYGJ-REOHCLBHSA-N', 'Q104', 'partial item'), ('MTCFGRXMJLQNBH-UHFFFAOYSA-N', 'Q109', 'neighbour');
+        ''')
 
 
 class FlockChemicalExportTest(unittest.TestCase):
-    def test_library_hits_keep_native_structures_and_distinguish_lotus_from_exact_index_matches(self):
+    def test_library_hits_link_every_wikidata_item_of_their_connectivity_block(self):
         with tempfile.TemporaryDirectory() as scratch:
             trial = Path(scratch)
             flock_fixture(trial)
@@ -102,13 +108,15 @@ class FlockChemicalExportTest(unittest.TestCase):
         self.assertEqual(len(results), 3)
 
         matched, = results.intersection(graph.subjects(DIRECT.P235, Literal('MTCFGRXMJLQNBG-UHFFFAOYSA-N')))
-        self.assertEqual(set(graph.objects(matched, RDFS.seeAlso)), {WIKIDATA.Q101, WIKIDATA.Q102, WIKIDATA.Q103})
-        self.assertEqual(set(graph.objects(matched, DCTERMS.source)), {Literal('Wikidata index'), Literal('LOTUS')})
-        self.assertEqual(inventory(graph), (3, 2, {
+        self.assertEqual(set(graph.objects(matched, RDFS.seeAlso)), {WIKIDATA.Q101, WIKIDATA.Q102, WIKIDATA.Q103, WIKIDATA.Q105})
+        self.assertEqual(set(graph.objects(matched, DCTERMS.source)), {Literal('Wikidata index'), Literal('LOTUS'), Literal('Wikidata chemical snapshot')})
+        self.assertEqual(inventory(graph), (3, 3, {
             'full InChIKeys': {'MTCFGRXMJLQNBG-UHFFFAOYSA-N', 'MTCFGRXMJLQNBG-UWTATZPHSA-N'},
             'connectivity blocks': {'MTCFGRXMJLQNBG', 'QNAYBMKLOCPYGJ'},
-            'full-key Wikidata items': {WIKIDATA.Q101, WIKIDATA.Q102}, 'other Wikidata associations': {WIKIDATA.Q103, WIKIDATA.Q104},
+            'full-key Wikidata items': {WIKIDATA.Q101, WIKIDATA.Q102},
+            'other Wikidata associations': {WIKIDATA.Q101, WIKIDATA.Q103, WIKIDATA.Q104, WIKIDATA.Q105},
         }))
+        self.assertFalse(list(graph.triples((WIKIDATA.Q109, None, None))))
         self.assertIn((matched, DIRECT.P234, Literal('InChI=1S/C3H7NO3/c4-2(1-5)3(6)7/h2,5H,1,4H2,(H,6,7)')), graph)
         self.assertIn((matched, SCHEMA.smiles, Literal('NC(CO)C(O)=O')), graph)
         self.assertEqual(set(graph.objects(matched, RDFS.label)), {Literal('serine')})
@@ -122,7 +130,7 @@ class FlockChemicalExportTest(unittest.TestCase):
         self.assertEqual(set(graph.objects(WIKIDATA.Q103, DIRECT.P235)), {Literal('MTCFGRXMJLQNBG-REOHCLBHSA-N')})
 
         unresolved, = results.intersection(graph.subjects(DIRECT.P235, Literal('MTCFGRXMJLQNBG-UWTATZPHSA-N')))
-        self.assertFalse(list(graph.objects(unresolved, RDFS.seeAlso)))
+        self.assertEqual(set(graph.objects(unresolved, RDFS.seeAlso)), {WIKIDATA.Q101, WIKIDATA.Q103, WIKIDATA.Q105})
 
         partial, = (result for result in results if property_values(graph, result, SCHEMA.identifier, 'InChIKey connectivity block') == [Literal('QNAYBMKLOCPYGJ')])
         self.assertFalse(list(graph.objects(partial, DIRECT.P235)))

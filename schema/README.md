@@ -45,7 +45,7 @@ Acquisitions and annotations are both `sosa:Observation`. Their `sosa:observedPr
 | SMILES documented as two-dimensional | [`wdt:P233`](https://www.wikidata.org/wiki/Property:P233), the string as reported | Wikidata. Today only the ISDB column `structure_smiles_2D`. |
 | SMILES of undocumented flavour | `schema:smiles` | schema.org |
 | 14-letter InChIKey connectivity block | `schema:identifier` to a `schema:PropertyValue` named `InChIKey connectivity block` | schema.org. A short block cannot satisfy `wdt:P235`. |
-| Wikidata chemical matched to a candidate | `rdfs:seeAlso` the Wikidata item, with the match origin in `dcterms:source` | RDFS |
+| Wikidata chemical matched to a candidate | `rdfs:seeAlso` every Wikidata item sharing the candidate's connectivity block in the pipeline's chemical reference, with the match origin in `dcterms:source`. Neither spectral matching nor SIRIUS resolves stereoisomers. | RDFS |
 | Key, isomeric SMILES, PubChem CID and label of that chemical | `wdt:P235`, `wdt:P2017`, `wdt:P662`, `rdfs:label` on the Wikidata item itself. A candidate carries no PubChem list of its own. | Wikidata |
 
 No graph states that a chemical is found in a taxon. A candidate annotation does not establish that. The comparison derives candidate pairs by following the links above.

@@ -74,7 +74,7 @@ def _index_matches(database):
 def read_candidates(trial: Path):
     """Yield one candidate per native (run, feature, rank), regardless of reference coverage, then the SIRIUS branch."""
     path = trial / 'flock/toy.sqlite'
-    with _connect(path) as database:
+    with _connect(path) as database, _connect(trial / 'flock/wikidata/chemicals.sqlite') as snapshot:
         database.row_factory = sqlite3.Row
         incomplete = database.execute('''
             SELECT run_id, feature_id FROM annotation_features AS feature
@@ -106,6 +106,8 @@ def read_candidates(trial: Path):
             if key and lotus_key and structure and key[:14] == lotus_key[:14]:
                 qid = structure.removeprefix('http://www.wikidata.org/entity/').removeprefix('https://www.wikidata.org/entity/')
                 matches = (*matches, Match(qid=qid, key=lotus_key, origin='LOTUS'))
+            if key:
+                matches = (*matches, *_snapshot_matches(snapshot, key[:14]))
             yield Candidate(filename=hit['filename'], feature=hit['feature_id'], method='flock',
                             identifier=f"{hit['run_id']}/{hit['rank']}", key=key, name=hit['library_name'],
                             inchi=headers.get('INCHI', ''), smiles=headers.get('SMILES', ''), adduct=headers.get('ADDUCT', ''),
