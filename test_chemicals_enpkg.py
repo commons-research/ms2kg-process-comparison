@@ -16,6 +16,7 @@ SIRIUS = Namespace('https://v6.docs.sirius-ms.io/methods-background/#')
 SEARCH_MODE = Namespace('https://github.com/sirius-ms/sirius/blob/v6.5.4/sirius-sdk/sirius-sdk.openapi/docs/SpectralMatchType.md#')
 ENPKG = URIRef('https://github.com/enpkg/enpkg_full')
 REWEIGHTING = URIRef(f'{ENPKG}/blob/61986cdc8be7fcc6a20489db1a34c55b0357096e/03_enpkg_mn_isdb_isdb_taxo/README.md')
+MS1_MATCH = URIRef(f'{ENPKG}/blob/61986cdc8be7fcc6a20489db1a34c55b0357096e/03_enpkg_mn_isdb_isdb_taxo/src/ms1_matcher.py')
 WD = Namespace('http://www.wikidata.org/entity/')
 WDT = Namespace('http://www.wikidata.org/prop/direct/')
 SAMPLE = 'VGF151_E05'
@@ -61,7 +62,12 @@ class EnpkgChemicalTest(unittest.TestCase):
             self.assertEqual(len(results), 4)
             features = {graph.value(observation, SOSA.hasFeatureOfInterest, any=False) for observation in observations}
             self.assertEqual(len(features), 1)
-            self.assertEqual(len({graph.value(observation, SOSA.usedProcedure, any=False) for observation in observations}), 2)
+            procedures = {str(graph.value(observation, DCTERMS.identifier, any=False)): graph.value(observation, SOSA.usedProcedure, any=False)
+                          for observation in observations}
+            self.assertEqual(procedures[f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#1/1/JVTAAEKCZFNVCJ'], MS1_MATCH)
+            self.assertEqual(procedures[f'{SAMPLE}_isdb_reweighted_flat_pos.tsv#1/1/LFQSCWFLJHTTHZ'], REWEIGHTING)
+            self.assertEqual(graph.value(MS1_MATCH, RDFS.label, any=False), Literal('ENPKG MS1 match with taxonomic filter'))
+            self.assertEqual(graph.value(REWEIGHTING, RDFS.label, any=False), Literal('ENPKG ISDB with taxonomic reweighting'))
             expected = {
                 'structure_identifications.tsv#1/1/JVTAAEKCZFNVCJ': ('1.0', 'CSI:FingerIDScore', '-17.1', '[M + H]+'),
                 'structure_identifications.tsv#1/2': ('2.0', 'CSI:FingerIDScore', '-25.6', '[M + H]+'),
@@ -138,16 +144,17 @@ class EnpkgChemicalTest(unittest.TestCase):
             observations = annotations(graph)
             self.assertEqual(len(observations), 7)
             procedures = {
-                'structure_identifications.tsv': SIRIUS.CSIFingerID,
-                'denovo_structure_identifications.tsv': SIRIUS.MSNovelist,
-                'spectral_matches.tsv': SEARCH_MODE.L8,
-                'spectral_matches_analog.tsv': SEARCH_MODE.L10,
-                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv': REWEIGHTING,
+                'structure_identifications.tsv': {SIRIUS.CSIFingerID},
+                'denovo_structure_identifications.tsv': {SIRIUS.MSNovelist},
+                'spectral_matches.tsv': {SEARCH_MODE.L8},
+                'spectral_matches_analog.tsv': {SEARCH_MODE.L10},
+                f'{SAMPLE}_isdb_reweighted_flat_pos.tsv': {REWEIGHTING, MS1_MATCH},
             }
             for observation in observations:
                 report = str(graph.value(observation, DCTERMS.identifier, any=False)).split('#')[0]
-                self.assertEqual(graph.value(observation, SOSA.usedProcedure, any=False), procedures[report])
-                self.assertEqual(graph.value(observation, SOSA.madeBySensor, any=False), ENPKG if procedures[report] == REWEIGHTING else WD.Q124358188)
+                procedure = graph.value(observation, SOSA.usedProcedure, any=False)
+                self.assertIn(procedure, procedures[report])
+                self.assertEqual(graph.value(observation, SOSA.madeBySensor, any=False), ENPKG if procedure in (REWEIGHTING, MS1_MATCH) else WD.Q124358188)
                 if report.startswith('spectral_matches'):
                     self.assertEqual(rank(graph, observation), Literal('1.0', datatype=XSD.decimal))
                     self.assertEqual(property_values(graph, observation, HAS_ATTRIBUTE, 'similarity'), [Literal('0.8', datatype=XSD.decimal)])

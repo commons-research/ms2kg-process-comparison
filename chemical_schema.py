@@ -31,6 +31,8 @@ METHODS = {
     'sirius-analog': (SPECTRAL_MODES.L10, WIKIDATA.Q124358188, 'similarity', 'referenceAdduct', SDO.smiles),
     'isdb': (URIRef(f'{ENPKG}/blob/61986cdc8be7fcc6a20489db1a34c55b0357096e/03_enpkg_mn_isdb_isdb_taxo/README.md'),
              ENPKG, 'final_score', 'adduct', DIRECT.P233),
+    'isdb-ms1': (URIRef(f'{ENPKG}/blob/61986cdc8be7fcc6a20489db1a34c55b0357096e/03_enpkg_mn_isdb_isdb_taxo/src/ms1_matcher.py'),
+                 ENPKG, 'final_score', 'adduct', DIRECT.P233),
     'flock': (URIRef(f'{HOCOFAISAN}/blob/1cdf95c05ba9ca419555701de09bde46a040ba81/TECHNICAL.md#reference-preparation-and-annotation'),
               HOCOFAISAN, 'combined_score', 'ADDUCT', SDO.smiles),
     'flock-sirius': (SIRIUS.CSIFingerID, WIKIDATA.Q124358188, 'CSI:FingerIDScore', 'adduct', SDO.smiles),
@@ -43,6 +45,7 @@ PROCEDURE_LABELS = {
     SPECTRAL_MODES.L8: 'SIRIUS spectral library search',
     SPECTRAL_MODES.L10: 'SIRIUS analog spectral search',
     METHODS['isdb'][0]: 'ENPKG ISDB with taxonomic reweighting',
+    METHODS['isdb-ms1'][0]: 'ENPKG MS1 match with taxonomic filter',
     METHODS['flock'][0]: 'Hocofaisan spectral search with taxonomic reranking',
     METHODS['flock-sirius-lotus'][0]: 'SIRIUS CSI:FingerID reordered by LOTUS occurrences',
 }

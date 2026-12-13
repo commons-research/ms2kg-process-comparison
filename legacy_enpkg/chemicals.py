@@ -91,9 +91,14 @@ def _spectral(path, filename, references, method):
                          evidence=row['referenceSplash'])
 
 
+ISDB_METHODS = {'ISDB': 'isdb', 'MS1_match': 'isdb-ms1'}
+
+
 def _isdb(path, filename, references):
     for number, row in _rows(path, ISDB_COLUMNS):
-        yield _candidate(path, number, filename, row['feature_id'], 'isdb', row['short_inchikey'], references,
+        if row['libname'] not in ISDB_METHODS:
+            raise ValueError(f"Unknown ISDB libname {row['libname']!r} at {path} data row {number}")
+        yield _candidate(path, number, filename, row['feature_id'], ISDB_METHODS[row['libname']], row['short_inchikey'], references,
                          rank=row['rank_final'], score=row['final_score'], smiles=row['structure_smiles_2D'],
                          adduct=row['adduct'], evidence=row['libname'], formula=row.get('structure_molecular_formula', ''))
 
