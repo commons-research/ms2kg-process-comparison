@@ -20,7 +20,7 @@ TRIAL_FINISHED = datetime(2026, 12, 12, 21, 7, tzinfo=timezone.utc)
 TRIAL_FILE = '2026-12-12T2107Z.rete'
 REVISION = '61986cdc8be7fcc6a20489db1a34c55b0357096e'
 LOTUS_ROWS = [('Q10', 'AAAAAAAAAAAAAA-BBBBBBBBBB-C', 'ten', 'Q1'), ('Q10', 'AAAAAAAAAAAAAA-BBBBBBBBBB-C', 'decane', 'Q1'),
-              ('Q99', 'ZZZZZZZZZZZZZZ-BBBBBBBBBB-C', 'unreported', 'Q1'),
+              ('Q99', 'ZZZZZZZZZZZZZZ-BBBBBBBBBB-C', 'unreported', 'Q1'), ('Q15', 'CCCCCCCCCCCCCC-BBBBBBBBBB-C', 'second rank', 'Q1'),
               ('Q13', 'XXXXXXXXXXXXXX-BBBBBBBBBB-C', 'thirteen', 'Q2'), ('Q11', 'AAAAAAAAAAAAAA-DDDDDDDDDD-C', 'elsewhere', 'Q5')]
 
 
@@ -85,14 +85,15 @@ class ViewerQueryTest(unittest.TestCase):
         walks = {(str(row.pipeline), str(row.taxon), str(row.feature), str(row.chemical)) for row in rows}
         self.assertIn((GRAPHS + 'flock', WIKIDATA + 'Q2', '1', WIKIDATA + 'Q14'), walks)
         self.assertIn((GRAPHS + 'enpkg', WIKIDATA + 'Q1', '1', WIKIDATA + 'Q12'), walks)
-        self.assertEqual(len(walks), 10)
+        self.assertIn((GRAPHS + 'enpkg', WIKIDATA + 'Q1', '1', WIKIDATA + 'Q15'), walks)
+        self.assertEqual(len(walks), 12)
 
     def test_lotus_summary_counts_reported_pairs_that_lotus_documents_for_the_sample_taxon(self):
         with tempfile.TemporaryDirectory() as directory:
             rows = list(trial_quads(comparison_run(directory)).query(query('lotus-summary')))
         summary = {(str(row.pipeline), str(row.method)): (int(row.pairs), int(row.inLotus)) for row in rows}
         self.assertEqual(summary, {
-            ('LOTUS', ''): (3, 3),
+            ('LOTUS', ''): (4, 4),
             ('enpkg', 'https://example.org/methodA'): (3, 1), ('enpkg', 'https://example.org/methodB'): (2, 1),
             ('flock', 'https://example.org/methodA'): (3, 1), ('flock', 'https://example.org/methodB'): (2, 0),
         })
@@ -104,7 +105,7 @@ class ViewerQueryTest(unittest.TestCase):
         self.assertEqual(len(rows), len(reported))
         self.assertEqual(reported, {
             (WIKIDATA + 'Q1', WIKIDATA + 'Q10'): {'enpkg: https://example.org/methodA', 'flock: https://example.org/methodA'},
-            (WIKIDATA + 'Q1', WIKIDATA + 'Q99'): set(),
+            (WIKIDATA + 'Q1', WIKIDATA + 'Q99'): set(), (WIKIDATA + 'Q1', WIKIDATA + 'Q15'): set(),
             (WIKIDATA + 'Q2', WIKIDATA + 'Q13'): {'enpkg: https://example.org/methodB'},
         })
 

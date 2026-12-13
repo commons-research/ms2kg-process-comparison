@@ -24,7 +24,9 @@ WHERE {
         ?acquisition sosa:hasFeatureOfInterest ?sample ; sosa:hasResult ?raw .
         ?feature wdt:P144 ?raw .
         ?annotation sosa:hasFeatureOfInterest ?feature ; sosa:observedProperty wd:Q500256 ;
-                    sosa:usedProcedure ?procedure ; sosa:hasResult ?candidate .
+                    sosa:usedProcedure ?procedure ; sosa:hasResult ?candidate ; wdt:P1352 ?rank .
+        # Each method is compared at its top rank, ties included.
+        FILTER(?rank = 1)
         ?candidate rdfs:seeAlso ?chemical .
         OPTIONAL { ?procedure rdfs:label ?label }
       }

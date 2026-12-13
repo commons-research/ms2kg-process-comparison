@@ -25,9 +25,13 @@ ex:beta sosa:isSampleOf wd:Q2 .
 ex:featureA wdt:P144 ex:fileA ; dct:identifier "1" .
 ex:featureB wdt:P144 ex:fileB ; dct:identifier "1" .
 [] a sosa:Observation ; sosa:observedProperty wd:Q500256 ; sosa:hasFeatureOfInterest ex:featureA ;
-   sosa:madeBySensor ex:software ; sosa:usedProcedure ex:methodA ; sosa:hasResult ex:resultA .
+   sosa:madeBySensor ex:software ; sosa:usedProcedure ex:methodA ; sosa:hasResult ex:resultA ; wdt:P1352 1.0 .
 [] a sosa:Observation ; sosa:observedProperty wd:Q500256 ; sosa:hasFeatureOfInterest ex:featureB ;
-   sosa:madeBySensor ex:software ; sosa:usedProcedure ex:methodB ; sosa:hasResult ex:resultB .
+   sosa:madeBySensor ex:software ; sosa:usedProcedure ex:methodB ; sosa:hasResult ex:resultB ; wdt:P1352 1.0 .
+# Only top-ranked candidates enter the comparison.
+[] a sosa:Observation ; sosa:observedProperty wd:Q500256 ; sosa:hasFeatureOfInterest ex:featureA ;
+   sosa:madeBySensor ex:software ; sosa:usedProcedure ex:methodA ; sosa:hasResult ex:resultC ; wdt:P1352 2.0 .
+ex:resultC rdfs:seeAlso wd:Q15 .
 ex:resultA wdt:P235 "AAAAAAAAAAAAAA-BBBBBBBBBB-C" ; rdfs:seeAlso wd:Q10, wd:Q11, wd:Q12 .
 ex:resultB schema:identifier [ schema:propertyID "InChIKey connectivity block" ; schema:value "AAAAAAAAAAAAAA" ] ;
     rdfs:seeAlso wd:Q10, wd:Q13 .

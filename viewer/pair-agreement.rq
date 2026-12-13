@@ -11,7 +11,9 @@ WHERE {
     ?acquisition sosa:hasFeatureOfInterest ?sample ; sosa:hasResult ?raw .
     ?feature wdt:P144 ?raw .
     ?annotation sosa:hasFeatureOfInterest ?feature ; sosa:observedProperty wd:Q500256 ;
-                sosa:madeBySensor ?software ; sosa:usedProcedure ?procedure ; sosa:hasResult ?candidate .
+                sosa:madeBySensor ?software ; sosa:usedProcedure ?procedure ; sosa:hasResult ?candidate ; wdt:P1352 ?rank .
+    # Each method is compared at its top rank, ties included.
+    FILTER(?rank = 1)
     ?candidate rdfs:seeAlso ?chemical .
   }
   FILTER(isIRI(?taxon) && REGEX(STR(?taxon), "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$"))
