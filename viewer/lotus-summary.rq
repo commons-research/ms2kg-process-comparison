@@ -1,0 +1,36 @@
+# Taxon and chemical pairs each pipeline and method reports, and how many of them the frozen LOTUS documents for the sample taxon.
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX sosa: <http://www.w3.org/ns/sosa/>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+
+SELECT ?pipeline ?method (COUNT(DISTINCT ?pair) AS ?pairs) (COUNT(DISTINCT ?documented) AS ?inLotus)
+WHERE {
+  {
+    GRAPH ?graph {
+      ?sample sosa:isSampleOf ?taxon .
+      ?acquisition sosa:hasFeatureOfInterest ?sample ; sosa:hasResult ?raw .
+      ?feature wdt:P144 ?raw .
+      ?annotation sosa:hasFeatureOfInterest ?feature ; sosa:observedProperty wd:Q500256 ;
+                  sosa:usedProcedure ?procedure ; sosa:hasResult ?candidate .
+      ?candidate rdfs:seeAlso ?chemical .
+      OPTIONAL { ?procedure rdfs:label ?label }
+    }
+    FILTER(isIRI(?taxon) && REGEX(STR(?taxon), "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$"))
+    FILTER(isIRI(?chemical) && REGEX(STR(?chemical), "^http://www[.]wikidata[.]org/entity/Q[1-9][0-9]*$"))
+    BIND(CONCAT(STR(?taxon), " ", STR(?chemical)) AS ?pair)
+    OPTIONAL { GRAPH <https://github.com/commons-research/ms2kg-process-comparison/reference/lotus-230106> { ?chemical wdt:P703 ?taxon } BIND(CONCAT(STR(?taxon), " ", STR(?chemical)) AS ?documented) }
+    BIND(REPLACE(STR(?graph), "^.*/", "") AS ?pipeline)
+    BIND(COALESCE(?label, STR(?procedure)) AS ?method)
+  }
+  UNION
+  {
+    GRAPH <https://github.com/commons-research/ms2kg-process-comparison/reference/lotus-230106> { ?chemical wdt:P703 ?taxon }
+    BIND(CONCAT(STR(?taxon), " ", STR(?chemical)) AS ?pair)
+    BIND(?pair AS ?documented)
+    BIND("LOTUS" AS ?pipeline)
+    BIND("" AS ?method)
+  }
+}
+GROUP BY ?pipeline ?method
+ORDER BY ?pipeline ?method

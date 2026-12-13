@@ -22,4 +22,4 @@ class FlockPreparationTest(unittest.TestCase):
                 capture_output=True, text=True, timeout=15,
             )
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn('Expected mato at fc449d1ff4207ce07d4bef2120d2b2bd50cc1037', result.stderr)
+            self.assertIn('Expected mato at 436e5f11eea2754b6e9743e5389e0e1f2d1201cc', result.stderr)

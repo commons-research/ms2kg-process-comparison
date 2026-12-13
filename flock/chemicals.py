@@ -1,5 +1,6 @@
-"""Read library hits and their separate structure references from a finalized Flock database."""
+"""Read library hits, SIRIUS candidates and their separate structure references from a finalized Flock trial."""
 
+import csv
 import json
 import sqlite3
 from collections import defaultdict
@@ -7,6 +8,51 @@ from contextlib import closing
 from pathlib import Path
 
 from chemical_records import Candidate, Match
+
+
+def _connect(path):
+    return closing(sqlite3.connect(path.resolve(strict=True).as_uri() + '?mode=ro&immutable=1', uri=True))
+
+
+def _snapshot_matches(snapshot, block):
+    rows = snapshot.execute('''
+        SELECT inchikey, wikidata_qid, name FROM wikidata_chemical_index
+        WHERE inchikey >= ? AND inchikey < ? ORDER BY inchikey, wikidata_qid
+    ''', (block + '-', block + '.'))
+    return tuple(Match(qid=qid, key=key, name=name or '', origin='Wikidata chemical snapshot') for key, qid, name in rows)
+
+
+def _sirius_candidates(job):
+    """Yield the top SIRIUS candidate of each feature in native order and in LOTUS order."""
+    folders = sorted(path.parent for path in (job / 'sirius').glob('*/lotus_ranked.json'))
+    if not folders:
+        return
+    with _connect(job / 'wikidata/chemicals.sqlite') as snapshot:
+        for folder in folders:
+            ranked = json.loads((folder / 'lotus_ranked.json').read_text(encoding='utf-8'))
+            with (folder / 'structure_identifications_all.tsv').open(encoding='utf-8', newline='') as stream:
+                details = defaultdict(list)
+                for row in csv.DictReader(stream, delimiter='\t', quoting=csv.QUOTE_NONE):
+                    details[row['mappingFeatureId']].append(row)
+            filename = f'{folder.name}.mzXML'
+            for feature, structures in ranked['features'].items():
+                if not structures:
+                    continue
+                rows = details[feature]
+                if [row['InChIkey2D'] for row in rows] != [structure['InChIkey2D'] for structure in structures]:
+                    raise ValueError(f'SIRIUS summary and ranked candidates disagree for feature {feature} of {folder.name}')
+                native = min(range(len(structures)), key=lambda index: (int(structures[index]['structurePerIdRank']), index))
+                lotus = ranked['lotus_order'][feature][0]
+                for method, index, rank, score, source in (
+                    ('flock-sirius', native, rows[native]['structurePerIdRank'], rows[native]['CSI:FingerIDScore'], 'structure_identifications_all.tsv'),
+                    ('flock-sirius-lotus', lotus['row'], '1', str(lotus['combined_score']), 'lotus_ranked.json'),
+                ):
+                    row = rows[index]
+                    key = row['InChIkey2D']
+                    yield Candidate(filename=filename, feature=feature, method=method,
+                                    identifier=f'{source}#{feature}/{rank}/{key}', key=key, name=row['name'],
+                                    inchi=row['InChI'], smiles=row['smiles'], adduct=row['adduct'], formula=row['molecularFormula'],
+                                    rank=rank, score=score, matches=_snapshot_matches(snapshot, key))
 
 
 def _index_matches(database):
@@ -26,9 +72,9 @@ def _index_matches(database):
 
 
 def read_candidates(trial: Path):
-    """Yield one candidate per native (run, feature, rank), regardless of reference coverage."""
-    path = (trial / 'flock/toy.sqlite').resolve(strict=True)
-    with closing(sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True)) as database:
+    """Yield one candidate per native (run, feature, rank), regardless of reference coverage, then the SIRIUS branch."""
+    path = trial / 'flock/toy.sqlite'
+    with _connect(path) as database:
         database.row_factory = sqlite3.Row
         incomplete = database.execute('''
             SELECT run_id, feature_id FROM annotation_features AS feature
@@ -66,3 +112,4 @@ def read_candidates(trial: Path):
                             formula=headers.get('MOLECULAR_FORMULA', ''),
                             rank=str(hit['rank']), score=str(hit['combined_score']), evidence=hit['library_spectrum_id'],
                             matches=tuple(matches))
+    yield from _sirius_candidates(trial / 'flock')

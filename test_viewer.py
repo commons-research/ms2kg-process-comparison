@@ -12,13 +12,16 @@ from rdflib import Literal, URIRef
 
 from rdf.compare_pairs import compare
 from rdf.test_compare_pairs import FIXTURE
-from viewer.build import GRAPHS, PAGES, PLAYGROUND, QUERIES, build, card, page, query, trial_quads
+from viewer.build import GRAPHS, LOTUS_GRAPH, PAGES, PLAYGROUND, QUERIES, build, card, page, query, trial_quads
 
 
 WIKIDATA = 'http://www.wikidata.org/entity/'
 TRIAL_FINISHED = datetime(2026, 12, 12, 21, 7, tzinfo=timezone.utc)
 TRIAL_FILE = '2026-12-12T2107Z.rete'
 REVISION = '61986cdc8be7fcc6a20489db1a34c55b0357096e'
+LOTUS_ROWS = [('Q10', 'AAAAAAAAAAAAAA-BBBBBBBBBB-C', 'ten', 'Q1'), ('Q10', 'AAAAAAAAAAAAAA-BBBBBBBBBB-C', 'decane', 'Q1'),
+              ('Q99', 'ZZZZZZZZZZZZZZ-BBBBBBBBBB-C', 'unreported', 'Q1'),
+              ('Q13', 'XXXXXXXXXXXXXX-BBBBBBBBBB-C', 'thirteen', 'Q2'), ('Q11', 'AAAAAAAAAAAAAA-DDDDDDDDDD-C', 'elsewhere', 'Q5')]
 
 
 def comparison_run(directory, pipelines=('enpkg', 'flock')):
@@ -32,6 +35,11 @@ def comparison_run(directory, pipelines=('enpkg', 'flock')):
     (run / 'flock' / 'flock').mkdir(parents=True, exist_ok=True)
     (run / 'flock' / 'flock' / 'sources.lock').write_text(
         'hocofaisan 1d779f55165b1b227e16ebe126ec2675c47203c8 https://github.com/oolonek/hocofaisan.git\n', encoding='utf-8')
+    (run / 'flock' / 'flock' / 'references').mkdir()
+    (run / 'flock' / 'flock' / 'references' / '230106_frozen_metadata.csv').write_text(
+        'structure_wikidata,structure_inchikey,structure_nameTraditional,organism_wikidata,organism_name\n'
+        + ''.join(f'{WIKIDATA}{chemical},{key},{name},{WIKIDATA}{taxon},taxon {taxon}\n' for chemical, key, name, taxon in LOTUS_ROWS),
+        encoding='utf-8')
     comparison = run / 'comparison.tsv'
     comparison.write_text('pipeline\treconciled_distinct_triples\nenpkg\t40\nflock\t40\n', encoding='utf-8')
     finished = TRIAL_FINISHED.timestamp()
@@ -79,6 +87,27 @@ class ViewerQueryTest(unittest.TestCase):
         self.assertIn((GRAPHS + 'enpkg', WIKIDATA + 'Q1', '1', WIKIDATA + 'Q12'), walks)
         self.assertEqual(len(walks), 10)
 
+    def test_lotus_summary_counts_reported_pairs_that_lotus_documents_for_the_sample_taxon(self):
+        with tempfile.TemporaryDirectory() as directory:
+            rows = list(trial_quads(comparison_run(directory)).query(query('lotus-summary')))
+        summary = {(str(row.pipeline), str(row.method)): (int(row.pairs), int(row.inLotus)) for row in rows}
+        self.assertEqual(summary, {
+            ('LOTUS', ''): (3, 3),
+            ('enpkg', 'https://example.org/methodA'): (3, 1), ('enpkg', 'https://example.org/methodB'): (2, 1),
+            ('flock', 'https://example.org/methodA'): (3, 1), ('flock', 'https://example.org/methodB'): (2, 0),
+        })
+
+    def test_lotus_pairs_list_every_documented_pair_with_the_methods_that_report_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            rows = list(trial_quads(comparison_run(directory)).query(query('lotus-pairs')))
+        reported = {(str(row.taxon), str(row.chemical)): set(str(row.reportedBy).split(' | ')) - {''} for row in rows}
+        self.assertEqual(len(rows), len(reported))
+        self.assertEqual(reported, {
+            (WIKIDATA + 'Q1', WIKIDATA + 'Q10'): {'enpkg: https://example.org/methodA', 'flock: https://example.org/methodA'},
+            (WIKIDATA + 'Q1', WIKIDATA + 'Q99'): set(),
+            (WIKIDATA + 'Q2', WIKIDATA + 'Q13'): {'enpkg: https://example.org/methodB'},
+        })
+
 
 class ViewerBuildTest(unittest.TestCase):
     def test_every_pipeline_graph_is_required(self):
@@ -88,11 +117,11 @@ class ViewerBuildTest(unittest.TestCase):
             with self.assertRaisesRegex(FileNotFoundError, 'flock'):
                 trial_quads(run)
 
-    def test_each_pipeline_keeps_its_own_named_graph(self):
+    def test_each_pipeline_keeps_its_own_named_graph_beside_the_lotus_reference(self):
         with tempfile.TemporaryDirectory() as directory:
             quads = trial_quads(comparison_run(directory))
         graphs = {str(graph.identifier): len(graph) for graph in quads.graphs() if len(graph)}
-        self.assertEqual(set(graphs), {GRAPHS + 'enpkg', GRAPHS + 'flock'})
+        self.assertEqual(set(graphs), {GRAPHS + 'enpkg', GRAPHS + 'flock', LOTUS_GRAPH})
         self.assertIn((URIRef('https://example.org/featureA'), URIRef('http://purl.org/dc/terms/identifier'), Literal('1')),
                       quads.graph(URIRef(GRAPHS + 'flock')))
 

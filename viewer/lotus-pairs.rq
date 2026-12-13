@@ -1,0 +1,36 @@
+# Every pair the frozen LOTUS documents for a sample taxon, with the pipelines and methods that report it, most reported first.
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX sosa: <http://www.w3.org/ns/sosa/>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+
+SELECT ?taxon ?chemical ?name (COALESCE(?found, 0) AS ?reporters) (COALESCE(?list, "") AS ?reportedBy)
+WHERE {
+  {
+    SELECT ?taxon ?chemical (MIN(?anyName) AS ?name)
+    WHERE {
+      GRAPH <https://github.com/commons-research/ms2kg-process-comparison/reference/lotus-230106> {
+        ?chemical wdt:P703 ?taxon .
+        OPTIONAL { ?chemical rdfs:label ?anyName }
+      }
+    }
+    GROUP BY ?taxon ?chemical
+  }
+  OPTIONAL {
+    SELECT ?taxon ?chemical (COUNT(DISTINCT ?reporter) AS ?found) (GROUP_CONCAT(DISTINCT ?reporter; separator=" | ") AS ?list)
+    WHERE {
+      GRAPH ?graph {
+        ?sample sosa:isSampleOf ?taxon .
+        ?acquisition sosa:hasFeatureOfInterest ?sample ; sosa:hasResult ?raw .
+        ?feature wdt:P144 ?raw .
+        ?annotation sosa:hasFeatureOfInterest ?feature ; sosa:observedProperty wd:Q500256 ;
+                    sosa:usedProcedure ?procedure ; sosa:hasResult ?candidate .
+        ?candidate rdfs:seeAlso ?chemical .
+        OPTIONAL { ?procedure rdfs:label ?label }
+      }
+      BIND(CONCAT(REPLACE(STR(?graph), "^.*/", ""), ": ", COALESCE(?label, STR(?procedure))) AS ?reporter)
+    }
+    GROUP BY ?taxon ?chemical
+  }
+}
+ORDER BY DESC(?reporters) ?taxon ?chemical

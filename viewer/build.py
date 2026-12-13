@@ -12,7 +12,8 @@ from html import escape
 from pathlib import Path
 from urllib.parse import urlencode
 
-from rdflib import Dataset, URIRef
+from rdflib import Dataset, Literal, URIRef
+from rdflib.namespace import RDFS, SOSA
 
 from rdf.compare_pairs import PIPELINES
 
@@ -21,6 +22,10 @@ DIRECTORY = Path(__file__).resolve().parent
 REPOSITORY = 'https://github.com/commons-research/ms2kg-process-comparison'
 PAGES = 'https://commons-research.github.io/ms2kg-process-comparison'
 GRAPHS = f'{REPOSITORY}/graph/'
+LOTUS_GRAPH = f'{REPOSITORY}/reference/lotus-230106'
+LOTUS = Path('flock/flock/references/230106_frozen_metadata.csv')
+FOUND_IN_TAXON = URIRef('http://www.wikidata.org/prop/direct/P703')
+INCHIKEY = URIRef('http://www.wikidata.org/prop/direct/P235')
 PLAYGROUND = 'https://caviri.github.io/rete/docs/playground.html'
 DATASET = 'toy-0.2'
 SOURCE = 'https://doi.org/10.5281/zenodo.10018590'
@@ -33,6 +38,10 @@ QUERIES = (
      'Every Wikidata taxon and chemical pair with the pipelines that report it, most widely reported first.'),
     ('agreement-summary', 'How many pairs each pipeline shares',
      'Pairs reported by every pipeline, by several, and by one pipeline only.'),
+    ('lotus-summary', 'How many reported pairs LOTUS documents',
+     'Per pipeline and annotation method, the taxon and chemical pairs reported and how many the frozen LOTUS records for the sample taxon.'),
+    ('lotus-pairs', 'Which LOTUS pairs each method finds',
+     'Every pair the frozen LOTUS records for the sample taxon, with the pipelines and methods that report it.'),
 )
 
 
@@ -51,11 +60,21 @@ def file_name(finished):
 
 
 def trial_quads(run):
-    """Put each pipeline's reconciled graph of a run into its own named graph."""
+    """Put each pipeline's reconciled graph of a run into its own named graph, beside LOTUS occurrences of its taxa."""
     quads = Dataset()
     for pipeline in PIPELINES:
         path = (run / pipeline / 'reconciled.ttl').resolve(strict=True)
         quads.graph(URIRef(GRAPHS + pipeline)).parse(path, format='turtle')
+    taxa = {str(taxon) for _, _, taxon, _ in quads.quads((None, SOSA.isSampleOf, None, None))}
+    lotus = quads.graph(URIRef(LOTUS_GRAPH))
+    with (run / LOTUS).open(encoding='utf-8', newline='') as stream:
+        for row in csv.DictReader(stream):
+            if row['organism_wikidata'] in taxa:
+                chemical = URIRef(row['structure_wikidata'])
+                lotus.add((chemical, FOUND_IN_TAXON, URIRef(row['organism_wikidata'])))
+                lotus.add((chemical, INCHIKEY, Literal(row['structure_inchikey'])))
+                if row['structure_nameTraditional']:
+                    lotus.add((chemical, RDFS.label, Literal(row['structure_nameTraditional'])))
     return quads
 
 

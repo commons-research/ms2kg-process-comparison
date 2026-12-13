@@ -23,6 +23,7 @@ ENPKG = URIRef('https://github.com/enpkg/enpkg_full')
 HOCOFAISAN = URIRef('https://github.com/oolonek/hocofaisan')
 FEATURES = Namespace(DATA + 'feature/')
 CONNECTIVITY_BLOCKS = Namespace(DATA + 'inchikey-block/')
+SPECTRAL_MATCHER = URIRef('https://github.com/earth-metabolome-initiative/spectral-matcher')
 METHODS = {
     'sirius': (SIRIUS.CSIFingerID, WIKIDATA.Q124358188, 'CSI:FingerIDScore', 'adduct', SDO.smiles),
     'sirius-denovo': (SIRIUS.MSNovelist, WIKIDATA.Q124358188, 'CSI:FingerIDScore', 'adduct', SDO.smiles),
@@ -30,8 +31,20 @@ METHODS = {
     'sirius-analog': (SPECTRAL_MODES.L10, WIKIDATA.Q124358188, 'similarity', 'referenceAdduct', SDO.smiles),
     'isdb': (URIRef(f'{ENPKG}/blob/61986cdc8be7fcc6a20489db1a34c55b0357096e/03_enpkg_mn_isdb_isdb_taxo/README.md'),
              ENPKG, 'final_score', 'adduct', DIRECT.P233),
-    'flock': (URIRef(f'{HOCOFAISAN}/blob/1d779f55165b1b227e16ebe126ec2675c47203c8/TECHNICAL.md#reference-preparation-and-annotation'),
+    'flock': (URIRef(f'{HOCOFAISAN}/blob/1cdf95c05ba9ca419555701de09bde46a040ba81/TECHNICAL.md#reference-preparation-and-annotation'),
               HOCOFAISAN, 'combined_score', 'ADDUCT', SDO.smiles),
+    'flock-sirius': (SIRIUS.CSIFingerID, WIKIDATA.Q124358188, 'CSI:FingerIDScore', 'adduct', SDO.smiles),
+    'flock-sirius-lotus': (URIRef(f'{SPECTRAL_MATCHER}/blob/f310129b2f5b368f6e56276963911cc94da47576/TECHNICAL.md#rank-imported-sirius-candidates-with-lotus-occurrences'),
+                           SPECTRAL_MATCHER, 'combined_score', 'adduct', SDO.smiles),
+}
+PROCEDURE_LABELS = {
+    SIRIUS.CSIFingerID: 'SIRIUS CSI:FingerID',
+    SIRIUS.MSNovelist: 'SIRIUS MSNovelist',
+    SPECTRAL_MODES.L8: 'SIRIUS spectral library search',
+    SPECTRAL_MODES.L10: 'SIRIUS analog spectral search',
+    METHODS['isdb'][0]: 'ENPKG ISDB with taxonomic reweighting',
+    METHODS['flock'][0]: 'Hocofaisan spectral search with taxonomic reranking',
+    METHODS['flock-sirius-lotus'][0]: 'SIRIUS CSI:FingerID reordered by LOTUS occurrences',
 }
 
 
@@ -93,6 +106,7 @@ def chemical_graph(pipeline, candidates):
         graph.add((observation, SOSA.hasFeatureOfInterest, features[feature_key]))
         graph.add((observation, SOSA.observedProperty, WIKIDATA.Q500256))
         graph.add((observation, SOSA.usedProcedure, procedure))
+        graph.add((procedure, RDFS.label, Literal(PROCEDURE_LABELS[procedure])))
         graph.add((observation, SOSA.madeBySensor, software))
         graph.add((observation, SOSA.hasResult, result))
         graph.add((observation, DCTERMS.identifier, Literal(candidate.identifier)))

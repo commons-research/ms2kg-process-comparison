@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -11,10 +12,41 @@ from test_chemical_schema import HAS_ATTRIBUTE, SCHEMA, annotations, assert_exte
 
 
 HOCOFAISAN = URIRef('https://github.com/oolonek/hocofaisan')
-ANNOTATION = URIRef(f'{HOCOFAISAN}/blob/1d779f55165b1b227e16ebe126ec2675c47203c8/TECHNICAL.md#reference-preparation-and-annotation')
+ANNOTATION = URIRef(f'{HOCOFAISAN}/blob/1cdf95c05ba9ca419555701de09bde46a040ba81/TECHNICAL.md#reference-preparation-and-annotation')
 WIKIDATA = Namespace('http://www.wikidata.org/entity/')
 DIRECT = Namespace('http://www.wikidata.org/prop/direct/')
 FILES = Namespace('https://github.com/commons-research/ms2kg-process-comparison#10018590/file/')
+SIRIUS = URIRef('https://v6.docs.sirius-ms.io/methods-background/#CSIFingerID')
+MATCHER = URIRef('https://github.com/earth-metabolome-initiative/spectral-matcher')
+LOTUS_ORDER = URIRef(f'{MATCHER}/blob/f310129b2f5b368f6e56276963911cc94da47576/TECHNICAL.md#rank-imported-sirius-candidates-with-lotus-occurrences')
+SIRIUS_HEADER = ['mappingFeatureId', 'structurePerIdRank', 'CSI:FingerIDScore', 'InChIkey2D', 'InChI', 'smiles', 'name', 'adduct', 'molecularFormula', 'formulaId']
+
+
+def sirius_fixture(trial):
+    """Write a SIRIUS branch in which LOTUS order promotes the second candidate of feature 5."""
+    folder = trial / 'flock/sirius/VGF151_E05_pos'
+    folder.mkdir(parents=True)
+    rows = [['5', '1', '-40.5', 'AAAAAAAAAAAAAA', 'InChI=1S/A', 'CCN', 'first', '[M + H]+', 'C2H7N', '5--1'],
+            ['5', '2', '-41.0', 'BBBBBBBBBBBBBB', 'InChI=1S/B', 'CCO', 'second', '[M + Na]+', 'C2H6O', '5--2'],
+            ['7', '1', '-90.0', 'CCCCCCCCCCCCCC', 'InChI=1S/C', 'CC', 'alone', '[M + H]+', 'C2H6', '7--1']]
+    (folder / 'structure_identifications_all.tsv').write_text(
+        '\n'.join('\t'.join(row) for row in [SIRIUS_HEADER, *rows]) + '\n', encoding='utf-8')
+    features = {'5': [{'structurePerIdRank': 1, 'CSI:FingerIDScore': '-40.5', 'InChIkey2D': 'AAAAAAAAAAAAAA', 'formulaId': '5--1'},
+                      {'structurePerIdRank': 2, 'CSI:FingerIDScore': '-41.0', 'InChIkey2D': 'BBBBBBBBBBBBBB', 'formulaId': '5--2'}],
+                '7': [{'structurePerIdRank': 1, 'CSI:FingerIDScore': '-90.0', 'InChIkey2D': 'CCCCCCCCCCCCCC', 'formulaId': '7--1'}],
+                '9': []}
+    order = {'5': [{'row': 1, 'structurePerIdRank': 2, 'combined_score': 8.0}, {'row': 0, 'structurePerIdRank': 1, 'combined_score': 0.5}],
+             '7': [{'row': 0, 'structurePerIdRank': 1, 'combined_score': 0.0}], '9': []}
+    (folder / 'lotus_ranked.json').write_text(json.dumps({'features': features, 'lotus_order': order}), encoding='utf-8')
+    (trial / 'flock/wikidata').mkdir()
+    with sqlite3.connect(trial / 'flock/wikidata/chemicals.sqlite') as snapshot:
+        snapshot.executescript('''
+            CREATE TABLE wikidata_chemical_index (inchikey TEXT NOT NULL, wikidata_qid TEXT NOT NULL, name TEXT,
+                PRIMARY KEY(inchikey, wikidata_qid)) WITHOUT ROWID;
+            INSERT INTO wikidata_chemical_index VALUES ('AAAAAAAAAAAAAA-UHFFFAOYSA-N', 'Q201', 'first item'),
+                ('BBBBBBBBBBBBBB-UHFFFAOYSA-N', 'Q202', 'second item'), ('BBBBBBBBBBBBBB-REOHCLBHSA-N', 'Q203', 'second isomer'),
+                ('BBBBBBBBBBBBBC-UHFFFAOYSA-N', 'Q204', 'neighbour');
+        ''')
 
 
 def flock_fixture(trial):
@@ -121,4 +153,38 @@ class FlockChemicalExportTest(unittest.TestCase):
             with sqlite3.connect(trial / 'flock/toy.sqlite') as store:
                 store.execute('DELETE FROM annotation_hits WHERE run_id = 9 AND rank = 2')
             with self.assertRaisesRegex(ValueError, 'hit count'):
+                export_chemicals('flock', trial)
+
+    def test_sirius_candidates_enter_once_in_native_order_and_once_in_lotus_order(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            trial = Path(scratch)
+            flock_fixture(trial)
+            sirius_fixture(trial)
+            graph = export_chemicals('flock', trial)
+        top = {}
+        for observation in annotations(graph):
+            procedure = graph.value(observation, SOSA.usedProcedure, any=False)
+            if procedure in (SIRIUS, LOTUS_ORDER):
+                feature = str(graph.value(graph.value(observation, SOSA.hasFeatureOfInterest, any=False), DCTERMS.identifier, any=False))
+                result = graph.value(observation, SOSA.hasResult, any=False)
+                top[procedure, feature] = (str(graph.value(result, RDFS.label, any=False)), set(graph.objects(result, RDFS.seeAlso)),
+                                           rank(graph, observation), graph.value(observation, SOSA.madeBySensor, any=False))
+        self.assertEqual(top, {
+            (SIRIUS, '5'): ('first', {WIKIDATA.Q201}, Literal('1.0', datatype=XSD.decimal), WIKIDATA.Q124358188),
+            (LOTUS_ORDER, '5'): ('second', {WIKIDATA.Q202, WIKIDATA.Q203}, Literal('1.0', datatype=XSD.decimal), MATCHER),
+            (SIRIUS, '7'): ('alone', set(), Literal('1.0', datatype=XSD.decimal), WIKIDATA.Q124358188),
+            (LOTUS_ORDER, '7'): ('alone', set(), Literal('1.0', datatype=XSD.decimal), MATCHER),
+        })
+        assert_external_vocabulary(self, graph)
+        self.assertEqual(graph.value(SIRIUS, RDFS.label, any=False), Literal('SIRIUS CSI:FingerID'))
+        self.assertEqual(graph.value(LOTUS_ORDER, RDFS.label, any=False), Literal('SIRIUS CSI:FingerID reordered by LOTUS occurrences'))
+
+    def test_sirius_rows_that_disagree_with_the_ranked_candidates_stop_the_export(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            trial = Path(scratch)
+            flock_fixture(trial)
+            sirius_fixture(trial)
+            summary = trial / 'flock/sirius/VGF151_E05_pos/structure_identifications_all.tsv'
+            summary.write_text(summary.read_text(encoding='utf-8').replace('BBBBBBBBBBBBBB', 'DDDDDDDDDDDDDD'), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'disagree'):
                 export_chemicals('flock', trial)
