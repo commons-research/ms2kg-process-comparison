@@ -64,7 +64,13 @@ class SingleRunTest(unittest.TestCase):
                            'if source != "-": (Path(os.environ["MS2KG_WORK"]) / "reused-outputs.tsv").write_text(f"07_workflow_annotate_sirius\\t{source}\\tdigest\\n")\n'
                            'with open(sys.argv[2], "a") as log: print(Path(sys.argv[1]).name, os.environ["MS2KG_INPUT"], source, file=log)',
                            str(evidence), str(call_log)]
-                (profiles / f'{evidence.name}.toml').write_text(f'command = {json.dumps(command)}\nrdf = ["native/*.nq"]\n')
+                prepare = ''
+                if evidence is flock:
+                    index_record = [sys.executable, '-c', 'import os\nfrom pathlib import Path\n'
+                                    '(Path(os.environ["MS2KG_WORK"]) / "index-build.tsv").write_text('
+                                    '"taxon\\t333.5\\tabc\\t2026-12-20T10:32:16Z\\nchemical\\t292.25\\tdef\\t2026-12-20T10:37:09Z\\n")']
+                    prepare = f'prepare = {json.dumps(index_record)}\n'
+                (profiles / f'{evidence.name}.toml').write_text(f'{prepare}command = {json.dumps(command)}\nrdf = ["native/*.nq"]\n')
 
             earlier = root / 'runs' / 'run-earlier'
             (earlier / 'enpkg' / 'enpkg').mkdir(parents=True)
@@ -87,8 +93,15 @@ class SingleRunTest(unittest.TestCase):
                 for prefix in ('', 'reconciliation_'):
                     self.assertGreaterEqual(float(row[prefix + 'wall_seconds']), 0)
                     self.assertGreater(int(row[prefix + 'peak_rss_kib']), 0)
+                self.assertGreaterEqual(float(row['load_1min_at_start']), 0)
+            self.assertEqual([row['index_build_seconds'] for row in rows], ['', '625.75'])
             for report in ('pair-summary.md', 'pair-evidence.tsv'):
                 self.assertTrue((workspace / report).is_file())
+            host = dict(line.split('\t') for line in (workspace / 'host.tsv').read_text(encoding='utf-8').splitlines())
+            self.assertEqual(set(host), {'cpu_model', 'logical_cpus', 'memory_kib'})
+            self.assertTrue(host['cpu_model'])
+            self.assertGreater(int(host['logical_cpus']), 0)
+            self.assertGreater(int(host['memory_kib']), 0)
 
     def test_changed_input_stops_before_the_next_trial_and_keeps_private_evidence(self):
         with tempfile.TemporaryDirectory() as directory:

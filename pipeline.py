@@ -22,8 +22,8 @@ from schema.validate import SCHEMA, validate_graph
 ROOT = Path(__file__).resolve().parent
 RELEASE = "https://zenodo.org/records/10018590/files/enpkg_toy_dataset.zip?download=1"
 RDF_FORMATS = {".ttl": "turtle", ".nt": "nt", ".nq": "nquads", ".trig": "trig"}
-HEADER = ("pipeline", "wall_seconds", "peak_rss_kib", "native_distinct_triples",
-          "reconciliation_wall_seconds", "reconciliation_peak_rss_kib", "reconciled_distinct_triples", "reused_outputs")
+HEADER = ("pipeline", "wall_seconds", "peak_rss_kib", "native_distinct_triples", "reconciliation_wall_seconds",
+          "reconciliation_peak_rss_kib", "reconciled_distinct_triples", "reused_outputs", "load_1min_at_start", "index_build_seconds")
 
 
 def strings(profile, field):
@@ -99,6 +99,24 @@ def reused_outputs(trial):
                      (line.split("\t") for line in record.read_text(encoding="utf-8").splitlines()))
 
 
+def index_build_seconds(trial):
+    """Total the untimed Wikidata index rebuild that a preparation step recorded, or nothing when it built none."""
+    record = trial / "index-build.tsv"
+    if not record.exists():
+        return ""
+    seconds = sum(float(line.split("\t")[1]) for line in record.read_text(encoding="utf-8").splitlines())
+    return f"{seconds:.2f}"
+
+
+def host_description():
+    """Describe the Linux machine a trial ran on, so timings from different machines are not compared blindly."""
+    cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines()
+    model = next(line.split(":", 1)[1].strip() for line in cpuinfo if line.startswith("model name"))
+    meminfo = Path("/proc/meminfo").read_text(encoding="utf-8").splitlines()
+    memory = next(line.split()[1] for line in meminfo if line.startswith("MemTotal:"))
+    return {"cpu_model": model, "logical_cpus": str(os.cpu_count()), "memory_kib": memory}
+
+
 def run_trial(name, trial, profile_path, directory, archive, shapes, extra_environment=None):
     trial.mkdir()
     config = trial / "profile.toml"
@@ -115,6 +133,7 @@ def run_trial(name, trial, profile_path, directory, archive, shapes, extra_envir
                            stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=86400)
     verify_input(directory)
     print(f"Running {name} in {trial}", flush=True)
+    load = os.getloadavg()[0]
     native_time = measured(command, trial, "native", environment)
     verify_input(directory)
     native = rdf_files(trial, patterns)
@@ -126,7 +145,8 @@ def run_trial(name, trial, profile_path, directory, archive, shapes, extra_envir
     reconciliation_time = measured(reconciliation, trial, "reconciliation", environment)
     graph = Graph().parse(trial / "reconciled.ttl", format="turtle")
     validate_graph(graph, shapes)
-    return name, *native_time, native_count, *reconciliation_time, len(graph), reused_outputs(trial)
+    return (name, *native_time, native_count, *reconciliation_time, len(graph), reused_outputs(trial), f"{load:.2f}",
+            index_build_seconds(trial))
 
 
 def run_comparison(runs=ROOT / "runs", profiles=ROOT / "pipelines", sirius_from=None):
@@ -146,6 +166,7 @@ def run_comparison(runs=ROOT / "runs", profiles=ROOT / "pipelines", sirius_from=
         for path in sorted(directory.rglob("*")):
             if path.is_file():
                 print(f"{sha256(path)}  {path.relative_to(workspace)}", file=manifest)
+    (workspace / "host.tsv").write_text("".join(f"{key}\t{value}\n" for key, value in host_description().items()), encoding="utf-8")
     shapes_copy = workspace / SCHEMA.name
     shutil.copyfile(SCHEMA, shapes_copy)
     shapes = Graph().parse(shapes_copy, format="turtle")
