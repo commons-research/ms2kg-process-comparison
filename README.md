@@ -77,3 +77,7 @@ Native counts take the union across documents and named graphs. Reconciliation r
 `make viewer RUN=runs/run-…` writes the run's shared-schema graphs as a [rete](https://caviri.github.io/rete/) file under `site/`, one named graph per pipeline, packs each pipeline's native graph files with their checksum manifest, rewrites the results page and removes the previous trial's files. Pushing `site/` to `main` deploys it to GitHub Pages. The published files are released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), since they derive from the toy dataset, ISDB and LOTUS, all CC BY 4.0, and from Wikidata, CC0 1.0.
 
 [Change the schema or an adapter](CONTRIBUTING.md). `make check` runs the offline tests that the badge above reports. Keep raw logs, credentials and measurements out of Git. Only the files of a published trial enter Git, under `site/`.
+
+## Licence
+
+The code is released under the [MIT License](LICENSE). The published trial files under `site/` are released under CC BY 4.0, as described above.
