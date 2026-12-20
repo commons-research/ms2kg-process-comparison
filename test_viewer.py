@@ -1,7 +1,9 @@
+import hashlib
 import json
 import os
 import re
 import tempfile
+import tarfile
 import unittest
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -12,7 +14,7 @@ from rdflib import Literal, URIRef
 
 from rdf.compare_pairs import compare
 from rdf.test_compare_pairs import FIXTURE
-from viewer.build import GRAPHS, LOTUS_GRAPH, PAGES, PLAYGROUND, QUERIES, build, card, page, query, trial_quads
+from viewer.build import GRAPHS, LOTUS_GRAPH, PAGES, PLAYGROUND, QUERIES, REPOSITORY, build, card, page, query, trial_quads
 
 
 WIKIDATA = 'http://www.wikidata.org/entity/'
@@ -31,6 +33,10 @@ def comparison_run(directory, pipelines=('enpkg', 'flock')):
         trial.mkdir(parents=True)
         (trial / 'reconciled.ttl').write_text(
             FIXTURE if pipeline == 'enpkg' else FIXTURE.replace('wd:Q13', 'wd:Q14'), encoding='utf-8')
+        native = trial / 'native' / f'graph-{pipeline}.ttl'
+        native.parent.mkdir()
+        native.write_text(f'<urn:{pipeline}> <urn:p> <urn:o> .\n', encoding='utf-8')
+        (trial / 'native.sha256').write_text(f'{hashlib.sha256(native.read_bytes()).hexdigest()}  native/{native.name}\n', encoding='utf-8')
     (run / 'enpkg' / 'enpkg-provenance.json').write_text(json.dumps({'revision': REVISION}), encoding='utf-8')
     (run / 'flock' / 'flock').mkdir(parents=True, exist_ok=True)
     (run / 'flock' / 'flock' / 'sources.lock').write_text(
@@ -41,7 +47,12 @@ def comparison_run(directory, pipelines=('enpkg', 'flock')):
         + ''.join(f'{WIKIDATA}{chemical},{key},{name},{WIKIDATA}{taxon},taxon {taxon}\n' for chemical, key, name, taxon in LOTUS_ROWS),
         encoding='utf-8')
     comparison = run / 'comparison.tsv'
-    comparison.write_text('pipeline\treconciled_distinct_triples\nenpkg\t40\nflock\t40\n', encoding='utf-8')
+    comparison.write_text(
+        'pipeline\twall_seconds\tpeak_rss_kib\tnative_distinct_triples\treconciliation_wall_seconds\treconciliation_peak_rss_kib\t'
+        'reconciled_distinct_triples\treused_outputs\tload_1min_at_start\tindex_build_seconds\n'
+        'enpkg\t350.4\t4194304\t100\t3.2\t1048576\t40\t07_workflow_annotate_sirius from /private/runs/run-old\t1.5\t\n'
+        'flock\t60.6\t135266304\t120\t2.1\t524288\t40\t\t0.25\t625.75\n', encoding='utf-8')
+    (run / 'host.tsv').write_text('cpu_model\tExample CPU\nlogical_cpus\t64\nmemory_kib\t528482304\n', encoding='utf-8')
     finished = TRIAL_FINISHED.timestamp()
     os.utime(comparison, (finished, finished))
     return run
@@ -142,7 +153,7 @@ class ViewerBuildTest(unittest.TestCase):
             self.assertEqual(existing.read_bytes(), b'published')
             self.assertFalse((site / 'index.html').exists())
 
-    def test_a_second_trial_on_the_same_day_gets_its_own_file_and_the_page(self):
+    def test_a_new_trial_replaces_the_earlier_trial_file_and_the_page(self):
         with tempfile.TemporaryDirectory() as directory:
             run = comparison_run(directory)
             site = Path(directory) / 'site'
@@ -154,19 +165,45 @@ class ViewerBuildTest(unittest.TestCase):
                 target.write_bytes(b'later trial')
 
             self.assertEqual(build(run, site, rete), site / 'toy-0.2' / TRIAL_FILE)
-            self.assertEqual(earlier.read_bytes(), b'earlier trial')
-            self.assertIn(f'{PAGES}/toy-0.2/{TRIAL_FILE}', (site / 'index.html').read_text(encoding='utf-8'))
+            stamp = TRIAL_FILE.removesuffix('.rete')
+            archives = [f'{stamp}-enpkg-native.tar.gz', f'{stamp}-flock-native.tar.gz']
+            self.assertEqual(sorted(path.name for path in (site / 'toy-0.2').iterdir()), sorted([TRIAL_FILE, *archives]))
+            with tarfile.open(site / 'toy-0.2' / archives[1]) as archive:
+                self.assertEqual(sorted(archive.getnames()), ['native.sha256', 'native/graph-flock.ttl'])
+                self.assertEqual(archive.extractfile('native/graph-flock.ttl').read(), b'<urn:flock> <urn:p> <urn:o> .\n')
+            html = (site / 'index.html').read_text(encoding='utf-8')
+            self.assertIn(f'{PAGES}/toy-0.2/{TRIAL_FILE}', html)
+            for name in archives:
+                self.assertIn(f'{PAGES}/toy-0.2/{name}', html)
+
+    def test_page_reports_cost_agreement_and_lotus_coverage_of_the_trial(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = comparison_run(directory)
+            html = page(run, TRIAL_FINISHED, trial_quads(run))
+        self.assertIn('<tr><td>enpkg</td><td>350</td><td></td><td>4.0</td><td>100</td><td>40</td><td>1.5</td><td>07_workflow_annotate_sirius</td></tr>', html)
+        self.assertIn('<tr><td>flock</td><td>61</td><td>626</td><td>129.0</td><td>120</td><td>40</td><td>0.25</td><td></td></tr>', html)
+        self.assertNotIn('/private/runs', html)
+        self.assertIn('Example CPU, 64 logical CPUs, 504 GiB memory', html)
+        self.assertIn('<tr><td>Both pipelines</td><td>4</td></tr><tr><td>enpkg only</td><td>1</td></tr><tr><td>flock only</td><td>1</td></tr>', html)
+        self.assertIn('<tr><td>enpkg</td><td>https://example.org/methodA</td><td>3</td><td>1</td></tr>', html)
+        self.assertIn('<tr><td>flock</td><td>https://example.org/methodB</td><td>2</td><td>0</td></tr>', html)
+        self.assertIn('LOTUS records 4 pairs for the sample taxa', html)
+        self.assertIn(f'{REPOSITORY}#keeping-the-comparison-fair', html)
+        self.assertIn('https://creativecommons.org/licenses/by/4.0/', html)
+        for source in ('10.5281/zenodo.10018590', '10.5281/zenodo.14887271', '10.5281/zenodo.7534071'):
+            self.assertIn(f'https://doi.org/{source}', html)
 
     def test_card_carries_the_licence_and_every_starter_query(self):
         with tempfile.TemporaryDirectory() as directory:
             description = card(comparison_run(directory), TRIAL_FINISHED)
-        self.assertEqual(description['license'], 'CC0-1.0')
+        self.assertEqual(description['license'], 'CC-BY-4.0')
         self.assertEqual(description['created'], '2026-12-12')
         self.assertEqual(description['example_queries'], [query(name) for name, _, _ in QUERIES])
 
     def test_page_links_open_the_trial_file_with_each_starter_query(self):
         with tempfile.TemporaryDirectory() as directory:
-            html = page(comparison_run(directory), TRIAL_FINISHED)
+            run = comparison_run(directory)
+            html = page(run, TRIAL_FINISHED, trial_quads(run))
         parser = Links()
         parser.feed(html)
         opened = []

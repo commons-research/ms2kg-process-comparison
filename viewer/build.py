@@ -2,10 +2,12 @@
 
 import argparse
 import csv
+import gzip
 import json
 import os
 import shutil
 import subprocess
+import tarfile
 import tempfile
 from datetime import datetime, timezone
 from html import escape
@@ -29,6 +31,13 @@ INCHIKEY = URIRef('http://www.wikidata.org/prop/direct/P235')
 PLAYGROUND = 'https://caviri.github.io/rete/docs/playground.html'
 DATASET = 'toy-0.2'
 SOURCE = 'https://doi.org/10.5281/zenodo.10018590'
+SOURCES = (('ENPKG toy dataset 0.2', '10.5281/zenodo.10018590'),
+           ('ISDB, the in silico spectral database of natural products', '10.5281/zenodo.14887271'),
+           ('the frozen LOTUS dataset of 2023-01-06', '10.5281/zenodo.7534071'))
+CREDIT = ('Derived from ' + ', '.join(f'{title} (https://doi.org/{doi})' for title, doi in SOURCES)
+          + ', all CC BY 4.0, and from Wikidata, CC0 1.0.')
+CREDIT_HTML = ('They derive from ' + ', '.join(f'<a href="https://doi.org/{doi}">{escape(title)}</a>' for title, doi in SOURCES)
+               + ', all CC BY 4.0, and from Wikidata, CC0 1.0. Credit those sources when reusing these files.')
 RETE_VERSION = '0.8.1'
 RETE = 'ghcr.io/caviri/rete-cli@sha256:f3018699fa20b3c0fa3519b75639d3acd19d004b6d6206f287cc6a2c519ac154'
 QUERIES = (
@@ -87,12 +96,27 @@ def card(run, finished):
     return {
         'title': f'MS-to-KG pipelines on ENPKG toy dataset 0.2, trial of {finished:%Y-%m-%d %H:%M} UTC',
         'description': f'Reconciled graphs of {", ".join(PIPELINES)} under the shared schema, one named graph per pipeline, '
-                       f'below {GRAPHS}.',
-        'license': 'CC0-1.0',
+                       f'below {GRAPHS}. {CREDIT}',
+        'license': 'CC-BY-4.0',
         'source': REPOSITORY,
         'created': finished.date().isoformat(),
         'example_queries': [query(name) for name, _, _ in QUERIES],
     }
+
+
+def native_name(finished, pipeline):
+    return f'{file_name(finished).removesuffix(".rete")}-{pipeline}-native.tar.gz'
+
+
+def native_archive(trial, target):
+    """Pack a pipeline's native graph files and their checksum manifest byte for byte, with fixed metadata."""
+    names = ['native.sha256', *(line.split('  ', 1)[1] for line in (trial / 'native.sha256').read_text(encoding='utf-8').splitlines())]
+    with gzip.GzipFile(target, 'wb', mtime=0) as compressed, tarfile.open(fileobj=compressed, mode='w', format=tarfile.PAX_FORMAT) as archive:
+        for name in names:
+            entry = archive.gettarinfo(trial / name, arcname=name)
+            entry.mtime, entry.uid, entry.gid, entry.uname, entry.gname, entry.mode = 0, 0, 0, '', '', 0o644
+            with (trial / name).open('rb') as stream:
+                archive.addfile(entry, stream)
 
 
 def playground_link(finished, text=None):
@@ -102,21 +126,55 @@ def playground_link(finished, text=None):
     return f'{PLAYGROUND}#{urlencode(fragment)}'
 
 
-def page(run, finished):
-    """Write the page that describes a trial and opens its file with each starter query."""
+def _reused_stages(record):
+    """Name the stages a trial copied from an earlier trial, leaving out the private run path."""
+    return ', '.join(part.split(' from ', 1)[0] for part in record.split('; ') if part)
+
+
+def _whole(seconds):
+    """Round a recorded duration to whole seconds, leaving an unrecorded one empty."""
+    return f'{float(seconds):.0f}' if seconds else ''
+
+
+def _results(run, quads):
+    with (run / 'comparison.tsv').open(encoding='utf-8', newline='') as stream:
+        measured = {row['pipeline']: row for row in csv.DictReader(stream, delimiter='\t')}
+    host = dict(line.split('\t', 1) for line in (run / 'host.tsv').read_text(encoding='utf-8').splitlines())
+    cost = ''.join(
+        f'<tr><td>{escape(pipeline)}</td><td>{float(row["wall_seconds"]):.0f}</td><td>{_whole(row["index_build_seconds"])}</td>'
+        f'<td>{int(row["peak_rss_kib"]) / 1048576:.1f}</td>'
+        f'<td>{escape(row["native_distinct_triples"])}</td><td>{escape(row["reconciled_distinct_triples"])}</td>'
+        f'<td>{escape(row["load_1min_at_start"])}</td><td>{escape(_reused_stages(row["reused_outputs"]))}</td></tr>'
+        for pipeline, row in ((pipeline, measured[pipeline]) for pipeline in PIPELINES))
+    machine = (f'{escape(host["cpu_model"])}, {escape(host["logical_cpus"])} logical CPUs, '
+               f'{int(host["memory_kib"]) / 1048576:.0f} GiB memory')
+    shared = {(int(row.pipelines), str(row.onlyIn)): int(row.pairs) for row in quads.query(query('agreement-summary'))}
+    agreement = f'<tr><td>Both pipelines</td><td>{shared.get((len(PIPELINES), ""), 0)}</td></tr>' + ''.join(
+        f'<tr><td>{escape(pipeline)} only</td><td>{shared.get((1, pipeline), 0)}</td></tr>' for pipeline in PIPELINES)
+    lotus, documented = [], 0
+    for row in quads.query(query('lotus-summary')):
+        if str(row.pipeline) == 'LOTUS':
+            documented = int(row.pairs)
+        else:
+            lotus.append(f'<tr><td>{escape(str(row.pipeline))}</td><td>{escape(str(row.method))}</td>'
+                         f'<td>{int(row.pairs)}</td><td>{int(row.inLotus)}</td></tr>')
+    return cost, machine, agreement, ''.join(lotus), documented
+
+
+def page(run, finished, quads):
+    """Write the page that describes a trial, reports its results and opens its file with each starter query."""
     date = f'{finished:%Y-%m-%d %H:%M} UTC'
     revision = json.loads((run / 'enpkg' / 'enpkg-provenance.json').read_text(encoding='utf-8'))['revision']
     sources = [line.split() for line in (run / 'flock' / 'flock' / 'sources.lock').read_text(encoding='utf-8').splitlines() if line.strip()]
-    with (run / 'comparison.tsv').open(encoding='utf-8', newline='') as stream:
-        triples = {row['pipeline']: row['reconciled_distinct_triples'] for row in csv.DictReader(stream, delimiter='\t')}
+    cost, machine, agreement, lotus, documented = _results(run, quads)
     links = [f'<li><a href="{escape(playground_link(finished, query(name)))}">{escape(title)}</a>. {escape(summary)}</li>'
              for name, title, summary in QUERIES]
     links.append(f'<li><a href="{escape(playground_link(finished))}">Your own SPARQL</a>. '
                  'Name a pipeline with <code>GRAPH &lt;…/graph/enpkg&gt;</code> or compare them with <code>GRAPH ?pipeline</code>.</li>')
-    rows = ''.join(f'<tr><td>{escape(pipeline)}</td><td><code>{escape(GRAPHS + pipeline)}</code></td>'
-                   f'<td>{escape(triples[pipeline])}</td></tr>' for pipeline in PIPELINES)
     flock = ''.join(f'<li><a href="{escape(url.removesuffix(".git"))}/tree/{escape(commit)}">{escape(name)}</a> '
                     f'<code>{escape(commit[:10])}</code></li>' for name, commit, url in sources)
+    natives = ', '.join(f'<a href="{escape(f"{PAGES}/{DATASET}/{native_name(finished, pipeline)}")}">{escape(pipeline)}</a>'
+                        for pipeline in PIPELINES)
     return f'''<!doctype html>
 <html lang="en">
 <head>
@@ -127,22 +185,39 @@ def page(run, finished):
 </head>
 <body>
 <h1>MS-to-KG pipeline comparison</h1>
-<p>Each pipeline processed the same six raw acquisitions and sample metadata of <a href="{SOURCE}">ENPKG toy dataset 0.2</a>. Its annotations were mapped into the <a href="{REPOSITORY}/blob/main/schema/README.md">shared schema</a>, which names things with Wikidata and links them with SOSA. This page opens the trial of {date} in the <a href="{PLAYGROUND}">rete playground</a>, which queries the file in your browser.</p>
-<h2>Explore</h2>
+<p>Two pipelines turn the same raw LC-MS/MS data into a knowledge graph: <a href="https://github.com/enpkg/enpkg_full">ENPKG</a> and the Isla Gabriola Flock. Each processed the six raw acquisitions and sample metadata of <a href="{SOURCE}">ENPKG toy dataset 0.2</a>. Their annotations were mapped into one <a href="{REPOSITORY}/blob/main/schema/README.md">shared schema</a>, which names things with Wikidata and links them with SOSA, so the two graphs can be queried side by side. Read <a href="{REPOSITORY}#keeping-the-comparison-fair">how the comparison is kept fair</a> before comparing numbers.</p>
+<h2>Results of the trial of {date}</h2>
+<h3>Cost</h3>
+<table>
+<tr><th>Pipeline</th><th>Wall time (s)</th><th>Wikidata index rebuild before the run (s)</th><th>Peak memory (GiB)</th><th>Native triples</th><th>Shared-schema triples</th><th>Load at start (1 min)</th><th>Stages reused from an earlier trial</th></tr>
+{cost}
+</table>
+<p>Measured once each, from raw files to the native graph, on {machine}. Flock rebuilds its Wikidata indexes in its untimed preparation, so that rebuild has its own column. The load average shows how busy the shared machine was when each pipeline started.</p>
+<h3>Agreement</h3>
+<p>Distinct pairs of a sample taxon and a Wikidata chemical, from each method's rank-1 candidates.</p>
+<table>
+<tr><th>Reported by</th><th>Pairs</th></tr>
+{agreement}
+</table>
+<h3>LOTUS coverage</h3>
+<p>LOTUS records {documented} pairs for the sample taxa. For each method, its rank-1 pairs and how many of them LOTUS records.</p>
+<table>
+<tr><th>Pipeline</th><th>Method</th><th>Pairs</th><th>Recorded in LOTUS</th></tr>
+{lotus}
+</table>
+<h2>Explore the graphs</h2>
+<p>This page opens the trial file in the <a href="{PLAYGROUND}">rete playground</a>, which queries it in your browser. Each pipeline's graph is the named graph <code>{GRAPHS}&lt;pipeline&gt;</code>.</p>
 <ul>
 {chr(10).join(links)}
 </ul>
-<h2>Trial of {date}</h2>
-<table>
-<tr><th>Pipeline</th><th>Named graph</th><th>Triples</th></tr>
-{rows}
-</table>
+<h2>Versions</h2>
 <p>ENPKG ran at <a href="https://github.com/enpkg/enpkg_full/tree/{escape(revision)}"><code>{escape(revision[:10])}</code></a>. Flock ran from these sources:</p>
 <ul>
 {flock}
 </ul>
-<p>The file <a href="{escape(file_url(finished))}">{DATASET}/{file_name(finished)}</a> was built with rete {RETE_VERSION} and is released under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. A pair of a taxon and a chemical means a pipeline proposed that chemical for a feature of a sample of that taxon. It does not establish that the chemical occurs. SIRIUS can choose a different top structure for a few features from one trial to the next, so counts shift slightly between trials.</p>
-<p>Native graphs are not published. To obtain them, <a href="{REPOSITORY}#run-from-scratch">run the comparison</a> with <code>make compare</code>.</p>
+<h2>Files and licence</h2>
+<p>The shared-schema graphs are in <a href="{escape(file_url(finished))}">{DATASET}/{file_name(finished)}</a>, built with rete {RETE_VERSION}. The native graphs, byte for byte with their checksum manifest, are in one archive per pipeline: {natives}. A pair of a taxon and a chemical means a pipeline proposed that chemical for a feature of a sample of that taxon. It does not establish that the chemical occurs. SIRIUS can choose a different top structure for a few features from one trial to the next, so counts shift slightly between trials.</p>
+<p>These files are released under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. {CREDIT_HTML}</p>
 </body>
 </html>
 '''
@@ -156,20 +231,28 @@ def run_rete(directory, quads, description, target):
 
 
 def build(run, site, rete=run_rete):
-    """Write a new trial file and the page for it. An existing trial file is never replaced."""
+    """Write a new trial file and the page for it, then remove earlier trial files. An existing trial file is never replaced."""
     finished = trial_finished(run)
     target = site / DATASET / file_name(finished)
     if target.exists():
         raise FileExistsError(f'{target} is published already. A trial file is never rebuilt under its name.')
     quads = trial_quads(run)
-    html = page(run, finished)
+    html = page(run, finished, quads)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         quads.serialize(work / 'trial.nq', format='nquads')
         (work / 'card.json').write_text(json.dumps(card(run, finished), indent=2), encoding='utf-8')
         rete(work, work / 'trial.nq', work / 'card.json', work / target.name)
+        published = [target.name]
+        for pipeline in PIPELINES:
+            published.append(native_name(finished, pipeline))
+            native_archive(run / pipeline, work / published[-1])
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(work / target.name, target)
+        for name in published:
+            shutil.move(work / name, target.parent / name)
+    for earlier in target.parent.iterdir():
+        if earlier.name not in published:
+            earlier.unlink()
     (site / 'index.html').write_text(html, encoding='utf-8')
     return target
 
