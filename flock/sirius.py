@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-# The same SIRIUS settings as ENPKG's params/user.yml at the pinned revision, so both pipelines run identical SIRIUS jobs.
+# ENPKG's SIRIUS settings at the pinned revision. The spectra still differ, since each pipeline detects its own features and Picoto adds ion forms.
 DATABASES = ('METACYC,BloodExposome,CHEBI,COCONUT,FooDB,GNPS,HMDB,HSDB,KEGG,KNAPSACK,LOTUS,LIPIDMAPS,MACONDA,MESH,MiMeDB,'
              'NORMAN,PLANTCYC,PUBCHEMANNOTATIONBIO,PUBCHEMANNOTATIONDRUG,PUBCHEMANNOTATIONFOOD,PUBCHEMANNOTATIONSAFETYANDTOXIC,'
              'SUPERNATURAL,TeroMol,YMDB')

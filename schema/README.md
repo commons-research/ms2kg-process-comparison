@@ -75,7 +75,7 @@ Edit [`shapes-v3.ttl`](shapes-v3.ttl) when intentionally changing what a conform
 
 The tracked [`fixtures/toy-v3.ttl`](../fixtures/toy-v3.ttl) records the expected sample and acquisition facts for the toy dataset. Edit it when those facts change and check both adapters against it. Chemical candidates differ between workflows and do not belong in that fixture.
 
-The [ENPKG adapter](../legacy_enpkg/chemicals.py) reads final SIRIUS and reweighted ISDB reports and the native structure database. The [Flock adapter](../flock/chemicals.py) reads saved annotation hits, chemical-index entries and associated LOTUS structures. Both keep tied and unresolved candidates. A score belongs to its method and is not comparable across methods. The same feature number can denote different signals in different acquisitions or workflows.
+The [ENPKG adapter](../legacy_enpkg/chemicals.py) reads the final SIRIUS report, the reweighted ISDB report and the native structure database. ISDB rows that ENPKG marks `MS1_match`, a match by mass alone kept only when LOTUS reports the structure in the sample's species, become their own method. The [Flock adapter](../flock/chemicals.py) reads Hocofaisan's saved spectral hits, Mato's chemical index and the LOTUS structures Hocofaisan matched, then the top candidate of each feature from the [Flock SIRIUS branch](../flock/README.md#sirius-branch) in native and in LOTUS order. Both link a candidate to every Wikidata item that shares its connectivity block. Both keep tied and unresolved candidates. A score belongs to its method and is not comparable across methods. The same feature number can denote different signals in different acquisitions or workflows.
 
 ## Validate a graph offline
 

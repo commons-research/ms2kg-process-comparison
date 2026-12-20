@@ -1,4 +1,4 @@
-name: Shared graph comparison
+name: Offline checks
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  compare:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
