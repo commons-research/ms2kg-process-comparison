@@ -7,10 +7,10 @@ Run `make compare` from the comparison repository after provisioning both workfl
 | Variable | Default | Required contents |
 | --- | --- | --- |
 | `FLOCK_ROOT` | `flock/upstream/` in the comparison repository | Eight sibling source checkouts |
-| `FLOCK_DATA_ROOT` | `/media/nvme8tb/isla-gabriola` | `hocofaisan/references/` and `mato/wikidata/` |
+| `FLOCK_REFERENCES` | `build/flock-references/` in the comparison repository | The ISDB library and the LOTUS table, downloaded on first use |
 | `PATH_TO_SIRIUS` | the SIRIUS 6.5.4 executable of the [ENPKG installation](../legacy_enpkg/README.md) | SIRIUS for the SIRIUS branch, with `SIRIUS_USERNAME` and `SIRIUS_PASSWORD` from the environment or the ENPKG installation's `.env` |
 
-Use absolute overrides for installations elsewhere. Outside the timer, preparation checks tracked source revisions and modifications, verifies the [reference, settings and snapshot digests](references.sha256) and builds locked release binaries. The job directory retains the source and digest manifests. The timed command includes Mato's own Cargo freshness checks and run report. Keep shared references and checkouts unchanged during the run.
+Use absolute overrides for installations elsewhere. Outside the timer, preparation checks tracked source revisions and modifications, downloads missing references, verifies the [reference and settings digests](references.sha256), builds locked release binaries and rebuilds both Wikidata indexes. The job directory retains the source and digest manifests. The timed command includes Mato's own Cargo freshness checks and run report. Keep shared references and checkouts unchanged during the run.
 
 ## Cold setup
 
@@ -28,9 +28,9 @@ Use Linux with Rust supporting edition 2024, Cargo, a C toolchain, `pkg-config`,
 )
 ```
 
-Under `$FLOCK_DATA_ROOT/hocofaisan/references/`, stage the [ISDB positive-mode library](https://zenodo.org/records/14887271/files/isdb_lotus_pos_energySum.mgf?download=1) as `isdb_lotus_pos_energySum.mgf` and decompress the [LOTUS metadata](https://zenodo.org/records/7534071/files/230106_frozen_metadata.csv.gz?download=1) to `230106_frozen_metadata.csv`. The job checks both uncompressed files and the matcher settings against the SHA-256 digests recorded by Hocofaisan for the toy annotation.
+When they are missing from `$FLOCK_REFERENCES`, preparation downloads the [ISDB positive-mode library](https://zenodo.org/records/14887271/files/isdb_lotus_pos_energySum.mgf?download=1) as `isdb_lotus_pos_energySum.mgf` and decompresses the [LOTUS metadata](https://zenodo.org/records/7534071/files/230106_frozen_metadata.csv.gz?download=1) to `230106_frozen_metadata.csv`. It checks both files and the matcher settings against the SHA-256 digests recorded by Hocofaisan for the toy annotation.
 
-Under `$FLOCK_DATA_ROOT/mato/wikidata/`, stage the complete `taxa.sqlite` and `chemicals.sqlite` files identified in the [digest manifest](references.sha256). These snapshots are not bundled here. Cunaguaro's `taxon-index` and `chemical-index` commands query live Wikidata, so newly generated indexes cannot be assumed to match these files. `make compare` requires the exact snapshot bytes.
+Every trial then rebuilds Mato's Wikidata indexes, `wikidata/taxa.sqlite` and `wikidata/chemicals.sqlite`, in its job directory with Cunaguaro's `taxon-index` and `chemical-index`. Both query the public [QLever Wikidata endpoint](https://qlever.dev/wikidata) and took about ten minutes together in December 2026, slower when QLever throttles requests. `index-build.tsv` in the trial directory records each index's build seconds, SHA-256 and fetch time. Wikidata changes every day, so two trials can link slightly different Wikidata items.
 
 ## Graph scope and checks
 

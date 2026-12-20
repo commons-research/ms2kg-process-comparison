@@ -17,7 +17,7 @@ class FlockPreparationTest(unittest.TestCase):
             (checkouts / 'mato').symlink_to(ROOT, target_is_directory=True)
             result = subprocess.run(
                 ['bash', str(ROOT / 'flock/launch.sh'), 'prepare'], cwd=ROOT,
-                env={**os.environ, 'FLOCK_ROOT': str(checkouts), 'FLOCK_DATA_ROOT': directory,
+                env={**os.environ, 'FLOCK_ROOT': str(checkouts), 'FLOCK_REFERENCES': directory,
                      'MS2KG_WORK': directory, 'MS2KG_INPUT': directory, 'MS2KG_ROOT': str(ROOT)},
                 capture_output=True, text=True, timeout=15,
             )
